@@ -60,3 +60,14 @@ El botón **Descargar .apk** del Perfil descarga `releases/latest/download/compr
 ## Precios de referencia por local
 
 Arriba de la lista, **Precios de referencia** elige un local (los que aparecen en el historial guardado). Cada producto muestra el último precio unitario sin descuento en ese local y, si hubo promoción, el precio con descuento y la fecha. Funciona sin conexión. Para pasar precios entre dispositivos: Perfil → Exportar respaldo / Importar (al importar, el historial se fusiona con el actual).
+
+## Ecosistema
+
+Cuatro apps enlazadas entre sí (botón de apps arriba a la derecha en cada una, definido en `Web-scrapping/apps.js`):
+
+| App | Para qué | Enlaces que recibe |
+|---|---|---|
+| [Panel](https://yosoymitxel.github.io/Web-scrapping/) | Precios en tiendas, seguimiento, juegos, cartelera | `?q=producto#compras`, `?area=promos&local=X#compras` |
+| [Compra](https://yosoymitxel.github.io/calculadora-para-descuentos/) | Lista y calculadora con descuentos | `?producto=&precio=&cant=&lugar=#calculadora` |
+| [Promos](https://yosoymitxel.github.io/promociones-tarjetas-bancos-paraguay-py/) | Descuentos con tarjeta por banco | `?q=local`, `#p=id` |
+| [Cines](https://yosoymitxel.github.io/cines.com.py/) | Cartelera, salas y horarios | `/pelicula/slug/`, `/cine/slug/` |

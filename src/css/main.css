@@ -833,3 +833,8 @@ input[type="number"] { -moz-appearance: textfield; }
   .confirm-dialog { padding: 16px; }
   .confirm-dialog .crud-dialog-actions { display: grid; grid-template-columns: 1fr 1fr; }
 }
+
+/* Enlaces a las otras apps (Panel, Promos) */
+.topbar-end { display: inline-flex; align-items: center; gap: 8px; }
+.cross-link { margin-left: auto; font-size: 13px; font-weight: 600; color: var(--accent); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: color-mix(in srgb, currentColor 40%, transparent); white-space: nowrap; }
+.cross-link:hover { text-decoration-color: currentColor; }

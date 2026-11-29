@@ -1080,6 +1080,19 @@ const refreshStoreSearch = function () {
   stateLineChanged();
   populateDiscountSelect(true);
 };
+// Enlaces a las otras apps con el contexto actual: precios del producto (Panel) y promos del local (Promos).
+const APP_PANEL = 'https://yosoymitxel.github.io/Web-scrapping/';
+const APP_PROMOS = 'https://yosoymitxel.github.io/promociones-tarjetas-bancos-paraguay-py/';
+const refreshCrossLinks = function () {
+  const product = $('calcProductName').value.trim(), place = $('storeSelect').value.trim();
+  $('calcCompare').hidden = !product;
+  $('calcCompare').href = APP_PANEL + '?q=' + encodeURIComponent(product) + '#compras';
+  $('storePromos').textContent = place ? 'Promos de ' + place + ' ↗' : 'Ver promos ↗';
+  $('storePromos').href = APP_PROMOS + (place ? '?q=' + encodeURIComponent(place) : '');
+};
+$('calcProductName').addEventListener('input', refreshCrossLinks);
+$('storeSelect').addEventListener('input', refreshCrossLinks);
+$('storeSelect').addEventListener('change', refreshCrossLinks);
 $('storeSelect').addEventListener('input', refreshStoreSearch);
 $('storeSelect').addEventListener('change', refreshStoreSearch);
 $('levelSelect').addEventListener('change', function () {
@@ -1647,6 +1660,25 @@ if (session) {
   syncWithCloud(true).catch(function () {});
 }
 loadPromotions();
+// Llegada desde otra app: ?producto=&precio=&cant=&lugar= abre la calculadora con eso cargado.
+(function () {
+  const params = new URLSearchParams(location.search);
+  const product = (params.get('producto') || '').trim().slice(0, 160), place = (params.get('lugar') || '').trim().slice(0, 80);
+  if (!product && !place && location.hash !== '#calculadora') { refreshCrossLinks(); return; }
+  history.replaceState(null, '', location.pathname);
+  if (place) { $('storeSelect').value = place; refreshStoreSearch(); }
+  if (product) {
+    selectedItemId = '';
+    $('calcProductName').value = product;
+    $('calcProductGroup').textContent = 'Libre'; $('calcProductGroup').hidden = false;
+    $('calcUnitPrice').value = String(Math.round(parseAmount(params.get('precio') || '')) || '');
+    $('calcQuantity').value = String(Number(params.get('cant')) > 0 ? Number(params.get('cant')) : 1);
+    $('addCalcItem').textContent = 'Agregar';
+  }
+  refreshCrossLinks();
+  setView('calculator');
+  if (product) showToast('Revisá el precio y tocá Agregar');
+}());
 document.addEventListener('keydown', function (event) {
   if (event.key === '/' && !event.ctrlKey && !event.metaKey && !event.altKey) {
     const target = event.target;

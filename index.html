@@ -12,6 +12,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Onest:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="src/css/main.css">
   <script src="src/js/main.js" defer></script>
+  <script src="https://yosoymitxel.github.io/Web-scrapping/apps.js" defer></script>
 </head>
 <body>
   <header class="topbar">
@@ -19,7 +20,7 @@
       <span class="brand-mark" aria-hidden="true">C</span>
       <span>compra<span class="brand-dot">.</span></span>
     </a>
-    <span class="sync-pill" id="syncStatus" role="status">Local</span>
+    <span class="topbar-end"><span class="sync-pill" id="syncStatus" role="status">Local</span><button data-apps></button></span>
   </header>
 
   <main class="app-shell">
@@ -143,6 +144,7 @@
         <div class="calc-add-top">
           <label class="field-label" for="calcProductName">Producto</label>
           <span class="calc-item-state" id="calcProductGroup" hidden>Libre</span>
+          <a class="cross-link" id="calcCompare" href="https://yosoymitxel.github.io/Web-scrapping/#compras" target="_blank" rel="noopener" hidden>Comparar precios ↗</a>
         </div>
         <input class="field-input calc-product-input" id="calcProductName" type="text" list="shoppingProductOptions" placeholder="De tu lista o libre" autocomplete="off">
         <div class="calc-add-row">
@@ -182,6 +184,7 @@
       <section class="calc-context" id="discountContext" aria-labelledby="discountContextTitle">
         <div class="calc-context-head">
           <h2 id="discountContextTitle">Descuento</h2>
+          <a class="cross-link" id="storePromos" href="https://yosoymitxel.github.io/promociones-tarjetas-bancos-paraguay-py/" target="_blank" rel="noopener">Ver promos ↗</a>
           <span class="source-status" id="promoStatus">...</span>
         </div>
         <div class="calc-context-grid">
