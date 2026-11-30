@@ -898,3 +898,8 @@ input[type="number"] { -moz-appearance: textfield; }
 .order-card.is-cancelled .order-total { text-decoration: line-through; text-decoration-thickness: 1px; }
 .order-status { padding: 1px 8px; border-radius: 999px; background: color-mix(in srgb, var(--danger) 14%, transparent); color: var(--danger); font-weight: 600; }
 @media (max-width: 380px) { .orders-head h1 { font-size: 24px; } .orders-head .primary-button, .orders-head .secondary-button { padding: 0 11px; } }
+/* Llegada con un producto cargado: la tarjeta de agregar se ilumina una vez. */
+.calc-add-card.is-flash { animation: add-flash 1.4s cubic-bezier(.2, .8, .2, 1); }
+.calc-add-card.is-flash #calcUnitPrice { animation: add-ring 1.4s ease-out; }
+@keyframes add-flash { 0%, 35% { box-shadow: 0 0 0 2px var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--surface)); } 100% { box-shadow: 0 0 0 0 transparent; } }
+@keyframes add-ring { 0%, 50% { box-shadow: 0 0 0 4px var(--accent-dim); } 100% { box-shadow: none; } }

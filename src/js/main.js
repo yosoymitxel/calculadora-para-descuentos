@@ -299,14 +299,39 @@ const setSyncStatus = function (mode) {
     element.textContent = 'Local';
   }
 };
+// Precios de los pedidos (no cancelados), con la forma de una entrada del historial.
+let orderPriceCache = { key: '', entries: [] };
+const orderPriceEntries = function () {
+  const key = (state.orders || []).map(function (order) { return order.id + ':' + order.updatedAt; }).join('|');
+  if (orderPriceCache.key === key) return orderPriceCache.entries;
+  const entries = [];
+  (state.orders || []).forEach(function (order) {
+    if (/cancel|anulad|rechaz/i.test(order.status || '')) return;
+    order.items.forEach(function (line) {
+      if (!line.price) return;
+      entries.push({ itemId: '', product: line.name, words: normalize(line.name).split(' '), unitPrice: line.price, finalUnitPrice: line.price, quantity: line.qty, supermarket: order.store, date: order.date, fromOrder: true });
+    });
+  });
+  orderPriceCache = { key: key, entries: entries };
+  return entries;
+};
+// "Yerba" coincide con "Yerba Indega Clásica 500 gr": el nombre del pedido empieza por la primera palabra
+// y contiene todas las demás. Así "Cebolla" no toma "Papas fritas sabor cebolla".
+const orderLineMatches = function (entry, nameWords) {
+  return nameWords.length > 0 && entry.words[0] === nameWords[0] && nameWords.every(function (word) { return entry.words.indexOf(word) !== -1; });
+};
 // store vacío = último precio de cualquier local. Productos libres (sin itemId) se cruzan por nombre.
+// Fuentes: lo guardado desde la calculadora y los productos de tus pedidos.
 const getLastPrice = function (itemId, store) {
   const item = state.items.find(function (entry) { return entry.id === itemId; });
   const name = item ? normalize(item.name) : '';
+  const nameWords = name.split(' ').filter(function (word) { return word.length > 1; });
   return state.priceHistory.filter(function (entry) {
     if (store && entry.supermarket !== store) return false;
     return entry.itemId === itemId || (!entry.itemId && name && normalize(entry.product) === name);
-  })
+  }).concat(orderPriceEntries().filter(function (entry) {
+    return (!store || entry.supermarket === store) && orderLineMatches(entry, nameWords);
+  }))
     .sort(function (a, b) { return String(b.date || b.savedAt || '').localeCompare(String(a.date || a.savedAt || '')); })[0] || null;
 };
 
@@ -338,7 +363,7 @@ const renderItem = function (item, showGroup) {
   const last = getLastPrice(item.id, referenceStore);
   const withDiscount = last && last.discountAmount > 0 ? ' · c/desc. ' + formatMoney(last.finalUnitPrice) : '';
   const groupTag = showGroup ? '<em class="product-group-tag">' + escapeHTML(shortGroup(item.group)) + '</em>' : '';
-  const priceHint = last || groupTag ? '<span class="product-price-hint">' + groupTag + (last ? '<strong>' + escapeHTML(formatMoney(last.unitPrice || last.finalUnitPrice)) + '</strong>' + escapeHTML(withDiscount + (last.supermarket && !referenceStore ? ' · ' + last.supermarket : '') + (last.date ? ' · ' + last.date : '')) : '') + '</span>' : '';
+  const priceHint = last || groupTag ? '<span class="product-price-hint">' + groupTag + (last ? '<strong>' + escapeHTML(formatMoney(last.unitPrice || last.finalUnitPrice)) + '</strong>' + escapeHTML(withDiscount + (last.supermarket && !referenceStore ? ' · ' + last.supermarket : '') + (last.date ? ' · ' + last.date : '') + (last.fromOrder ? ' · ' + last.product : '')) : '') + '</span>' : '';
   return '<article class="product-row' + (item.checked ? ' is-done' : '') + '" data-item-id="' + escapeHTML(item.id) + '">' +
     '<label class="product-check"><input type="checkbox" data-check="' + escapeHTML(item.id) + '" ' + (item.checked ? 'checked' : '') + ' aria-label="Marcar ' + escapeHTML(item.name) + ' como comprado"></label>' +
     '<button class="product-main" type="button" data-open-calculator="' + escapeHTML(item.id) + '" title="' + escapeHTML(item.name) + '"><span class="product-name">' + escapeHTML(item.name) + '</span>' + priceHint + '</button>' +
@@ -373,7 +398,7 @@ const itemSorter = function (mode, groups) {
 };
 const renderReferenceStores = function () {
   const select = $('referenceStore');
-  const stores = Array.from(new Set(state.priceHistory.map(function (entry) { return entry.supermarket; }).filter(Boolean))).sort();
+  const stores = Array.from(new Set(state.priceHistory.concat(orderPriceEntries()).map(function (entry) { return entry.supermarket; }).filter(Boolean))).sort(function (a, b) { return a.localeCompare(b, 'es'); });
   if (referenceStore && stores.indexOf(referenceStore) === -1) stores.push(referenceStore);
   select.innerHTML = '<option value="">Último precio, cualquier local</option>' + stores.map(function (store) { return '<option value="' + escapeHTML(store) + '">' + escapeHTML(store) + '</option>'; }).join('');
   select.value = referenceStore;
@@ -639,9 +664,18 @@ $('listContainer').addEventListener('toggle', function (event) {
    --------------------------------------------------------- */
 let activeView = 'list';
 const viewScroll = { list: 0, calculator: 0, orders: 0, profile: 0 };
+let calcFocusAdd = false;
+const flashAddCard = function () {
+  const card = document.querySelector('.calc-add-card');
+  card.classList.remove('is-flash'); void card.offsetWidth; card.classList.add('is-flash');
+  const input = $('calcUnitPrice');
+  setTimeout(function () { input.focus({ preventScroll: true }); input.select(); }, 350);
+};
 const scrollToCalculator = function () {
+  const focusAdd = calcFocusAdd; calcFocusAdd = false;
   window.requestAnimationFrame(function () {
-    const target = document.querySelector('#keypadPanel .panel-summary') || $('calculatorView');
+    const target = focusAdd ? document.querySelector('.calc-add-card') : document.querySelector('#keypadPanel .panel-summary') || $('calculatorView');
+    if (focusAdd) flashAddCard();
     const topbar = document.querySelector('.topbar');
     const offset = topbar ? topbar.offsetHeight : 0;
     const top = target.getBoundingClientRect().top + window.scrollY - offset - 8;
@@ -705,8 +739,9 @@ const openCalculatorForItem = function (itemId) {
     }
     populateDiscountSelect(true);
   }
+  calcFocusAdd = true;
   setView('calculator');
-  setTimeout(function () { $('calcUnitPrice').focus(); }, 40);
+  if (calcFocusAdd) scrollToCalculator();
 };
 document.querySelectorAll('[data-view]').forEach(function (button) {
   button.addEventListener('click', function () { setView(button.dataset.view); });
@@ -1787,6 +1822,8 @@ renderOrders = function () {
     return '<button class="filter-chip' + (category === orderCategory ? ' active' : '') + '" type="button" data-order-cat="' + escapeHTML(category) + '" aria-pressed="' + String(category === orderCategory) + '">' + escapeHTML(category || 'Todas') + ' <span class="chip-count">' + count + '</span></button>';
   }).join('') : '';
   const shown = base.filter(function (order) { return !orderCategory || (order.category || 'Sin categoría') === orderCategory; }).sort(function (a, b) {
+    const cancelled = (isCancelled(a) ? 1 : 0) - (isCancelled(b) ? 1 : 0);
+    if (cancelled) return cancelled;
     if (sort === 'old') return a.date.localeCompare(b.date);
     if (sort === 'total') return b.total - a.total;
     if (sort === 'store') return a.store.localeCompare(b.store, 'es') || b.date.localeCompare(a.date);
@@ -1971,7 +2008,9 @@ loadPromotions();
     $('addCalcItem').textContent = 'Agregar';
   }
   refreshCrossLinks();
+  calcFocusAdd = !!product;
   setView('calculator');
+  if (calcFocusAdd) scrollToCalculator();
   if (product) showToast('Revisá el precio y tocá Agregar');
 }());
 document.addEventListener('keydown', function (event) {
