@@ -939,3 +939,39 @@ input[type="number"] { -moz-appearance: textfield; }
 .rule-use:active { transform: scale(.97); }
 .rule-head { align-items: flex-start; }
 .rule-head .compare-hint { margin: 0; padding-top: 9px; }
+
+/* Cuenta: mensajes visibles, ojo, cambio de contraseña */
+.form-message.msg, .msg { display: flex; gap: 9px; align-items: flex-start; min-height: 0; margin: 10px 0 0; padding: 10px 12px; border-radius: 12px; font-size: 13px; font-weight: 600; line-height: 1.4; animation: msg-in .22s cubic-bezier(.05, .7, .1, 1); }
+.msg[hidden] { display: none; }
+.msg::before { content: ""; width: 18px; height: 18px; flex: none; background: currentColor; -webkit-mask: var(--msg-icon) center / contain no-repeat; mask: var(--msg-icon) center / contain no-repeat; }
+.msg.err { background: color-mix(in srgb, var(--danger) 16%, var(--surface)); color: var(--danger); --msg-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 7.5v5.5M12 16.5h.01'/%3E%3C/svg%3E"); }
+.msg.ok { background: var(--accent-dim); color: var(--accent); --msg-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='m8 12.4 2.7 2.6L16 9.5'/%3E%3C/svg%3E"); }
+.msg.info { background: var(--surface-2); color: var(--text); --msg-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 11v5.5M12 7.5h.01'/%3E%3C/svg%3E"); }
+@keyframes msg-in { from { opacity: 0; transform: translateY(-4px); } }
+.pw-field { position: relative; display: block; }
+.pw-field .field-input { width: 100%; padding-right: 50px; }
+.eye-button { position: absolute; top: 50%; right: 3px; display: grid; width: 44px; height: 44px; place-items: center; padding: 0; border: 0; border-radius: 9px; background: transparent; color: var(--muted); transform: translateY(-50%); }
+.eye-button:hover { background: var(--surface-2); color: var(--text); }
+.eye-button svg { width: 20px; height: 20px; }
+.eye-button .eye-off, .eye-button[aria-pressed="true"] .eye-on { display: none; }
+.eye-button[aria-pressed="true"] .eye-off { display: block; }
+.pass-change { margin-top: 14px; border-top: 1px solid var(--line); }
+.pass-change summary { display: flex; min-height: 46px; align-items: center; justify-content: space-between; font-size: 14px; font-weight: 600; cursor: pointer; list-style: none; }
+.pass-change summary::-webkit-details-marker { display: none; }
+.pass-change summary::after { width: 7px; height: 7px; border-right: 1.5px solid var(--muted); border-bottom: 1.5px solid var(--muted); content: ""; transform: rotate(45deg); transition: transform .18s; }
+.pass-change[open] summary::after { transform: rotate(225deg) translate(-2px, -2px); }
+.pass-change .account-form { padding-bottom: 4px; }
+.pass-rules { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; margin: 8px 0 2px; padding: 0; list-style: none; color: var(--muted); font-size: 12px; }
+.pass-rules li { display: flex; align-items: center; gap: 7px; transition: color .15s; }
+.pass-rules li::before { content: ""; width: 14px; height: 14px; flex: none; border: 1.5px solid currentColor; border-radius: 50%; transition: background .15s; }
+.pass-rules li.ok { color: var(--accent); }
+.pass-rules li.ok::before { border-color: var(--accent); background: var(--accent); box-shadow: inset 0 0 0 3px var(--surface); }
+.pass-change .primary-button { width: 100%; margin-top: 10px; }
+.pass-note { margin: 8px 0 0; color: var(--muted); font-size: 12px; }
+/* Abrir en la app (Android, navegador) */
+.app-banner { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 10px; width: min(1100px, calc(100% - 24px)); margin: 10px auto 0; padding: 8px 8px 8px 10px; border-radius: var(--radius); background: var(--surface); animation: view-in .25s ease-out; }
+.app-banner-mark { display: grid; width: 34px; height: 34px; place-items: center; border-radius: 10px; background: var(--accent); color: var(--accent-text); font: 800 17px var(--display); }
+.app-banner-text { display: grid; line-height: 1.2; }
+.app-banner-text b { font-size: 14px; }
+.app-banner-text small { color: var(--muted); font-size: 12px; }
+.app-banner .primary-button { min-height: 36px; padding: 0 16px; }

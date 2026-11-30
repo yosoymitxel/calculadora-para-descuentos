@@ -1574,7 +1574,9 @@ const supabaseRequest = async function (path, options, accessToken) {
   const data = response.status === 204 ? null : await response.json().catch(function () { return null; });
   if (!response.ok) {
     const detail = data && (data.msg || data.message || data.error_description || data.error) || response.status;
-    throw new Error(typeof detail === 'string' ? detail : JSON.stringify(detail));
+    const error = new Error(typeof detail === 'string' ? detail : JSON.stringify(detail));
+    error.status = response.status;
+    throw error;
   }
   return data;
 };
@@ -1597,25 +1599,37 @@ const switchUser = function (userId) {
   persistLocal();
   renderList();
 };
+// La sesión se comparte con el Panel (mismo origen en la web). Reglas para no perderla:
+// - si otra pestaña o app ya la renovó, se usa esa en vez de gastar un refresh viejo;
+// - un solo refresh a la vez (dos seguidos con el mismo token invalidan la sesión);
+// - solo se cierra si Supabase rechaza el refresh (400/401). Sin red se conserva y se reintenta.
+let refreshPromise = null;
 const getAccessToken = async function () {
   if (!session) return null;
-  if (!session.token || !session.refresh || Date.now() >= Number(session.until || 0)) {
-    try {
-      const refreshed = await supabaseRequest('/auth/v1/token?grant_type=refresh_token', {
-        method: 'POST',
-        body: JSON.stringify({ refresh_token: session.refresh })
-      });
-      persistSession(refreshed);
-    } catch (error) {
-      session = null;
-      storage.set('panel.sess', null);
-      switchUser('guest');
-      renderAccount();
-      setSyncStatus('local');
+  const saved = storage.get('panel.sess', null);
+  if (saved && saved.refresh && Number(saved.until || 0) > Number(session.until || 0)) session = Object.assign({}, session, saved);
+  if (session.token && session.refresh && Date.now() < Number(session.until || 0)) return session.token;
+  if (!refreshPromise) {
+    const usedRefresh = session.refresh;
+    refreshPromise = supabaseRequest('/auth/v1/token?grant_type=refresh_token', {
+      method: 'POST',
+      body: JSON.stringify({ refresh_token: usedRefresh })
+    }).then(function (refreshed) { persistSession(refreshed); }).catch(function (error) {
+      const latest = storage.get('panel.sess', null);
+      if (latest && latest.refresh && latest.refresh !== usedRefresh) { session = latest; return; }
+      if (error.status === 400 || error.status === 401) {
+        session = null;
+        storage.set('panel.sess', null);
+        switchUser('guest');
+        renderAccount();
+        setSyncStatus('local');
+        accountMsg('La sesión venció. Volvé a entrar con tu correo y contraseña.', 'err');
+      }
       throw error;
-    }
+    }).finally(function () { refreshPromise = null; });
   }
-  return session.token;
+  await refreshPromise;
+  return session ? session.token : null;
 };
 const readCloudProfile = async function (token) {
   const rows = await supabaseRequest('/rest/v1/panel_profiles?select=data&limit=1', {}, token);
@@ -1724,13 +1738,13 @@ const syncWithCloud = async function (quiet) {
     applyTheme();
     renderList();
     setSyncStatus('synced');
-    if (!quiet) $('accountMessage').textContent = 'Lista e historial sincronizados con tu cuenta.';
+    if (!quiet) accountMsg('Lista e historial sincronizados con tu cuenta.', 'ok');
     return true;
   })();
   try { return await syncPromise; }
   catch (error) {
     setSyncStatus('error');
-    if (!quiet) $('accountMessage').textContent = 'La sesión está activa, pero no se pudo sincronizar: ' + String(error.message || error);
+    if (!quiet) accountMsg('La sesión está activa, pero no se pudo sincronizar: ' + String(error.message || error), 'err');
     throw error;
   } finally {
     syncPromise = null;
@@ -1758,8 +1772,62 @@ const authError = function (error, mode) {
   if (/fetch|network|load failed/.test(raw)) return 'No se pudo conectar. Revisá tu conexión.';
   return mode === 'signup' ? 'No se pudo crear la cuenta. Revisá los datos.' : 'No se pudo iniciar sesión. Revisá los datos.';
 };
+const accountMsg = function (text, type) {
+  const element = $('accountMessage');
+  element.textContent = text;
+  element.className = 'form-message' + (type ? ' msg ' + type : '');
+  element.setAttribute('role', type === 'err' ? 'alert' : 'status');
+};
+// Botón ojo para inputs [data-eye]
+const EYE_ICONS = '<svg class="eye-on" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12s3.5-6.5 9.5-6.5S21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"></path><circle cx="12" cy="12" r="3"></circle></svg><svg class="eye-off" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l18 18M10.6 5.6A9.6 9.6 0 0 1 12 5.5c6 0 9.5 6.5 9.5 6.5a17 17 0 0 1-3 3.8M6.6 6.6A16.7 16.7 0 0 0 2.5 12s3.5 6.5 9.5 6.5a9 9 0 0 0 4.3-1.1M9.9 9.9a3 3 0 0 0 4.2 4.2"></path></svg>';
+document.querySelectorAll('input[data-eye]').forEach(function (input) {
+  const wrap = document.createElement('span'); wrap.className = 'pw-field';
+  input.parentNode.insertBefore(wrap, input); wrap.appendChild(input);
+  const button = document.createElement('button');
+  button.type = 'button'; button.className = 'eye-button'; button.innerHTML = EYE_ICONS;
+  button.setAttribute('aria-pressed', 'false'); button.setAttribute('aria-label', 'Mostrar contraseña');
+  button.addEventListener('click', function () {
+    const show = input.type === 'password';
+    input.type = show ? 'text' : 'password';
+    button.setAttribute('aria-pressed', String(show));
+    button.setAttribute('aria-label', show ? 'Ocultar contraseña' : 'Mostrar contraseña');
+    input.focus({ preventScroll: true });
+  });
+  wrap.appendChild(button);
+});
+// Cambiar contraseña con la sesión activa
+const passRules = function () {
+  const pass = $('newPassword').value, again = $('newPassword2').value;
+  const ok = { len: pass.length >= 8, letter: /[A-Za-zÀ-ÿ]/.test(pass), digit: /\d/.test(pass), same: !!pass && pass === again };
+  document.querySelectorAll('#passRules [data-rule]').forEach(function (li) { li.classList.toggle('ok', ok[li.dataset.rule]); });
+  return ok;
+};
+const passMsg = function (text, type) {
+  $('passMessage').textContent = text; $('passMessage').className = 'msg ' + (type || 'err'); $('passMessage').hidden = !text;
+};
+['newPassword', 'newPassword2'].forEach(function (id) { $(id).addEventListener('input', function () { passRules(); passMsg(''); }); });
+$('passForm').addEventListener('submit', async function (event) {
+  event.preventDefault();
+  const ok = passRules();
+  if (!ok.len || !ok.letter || !ok.digit) { passMsg('Te falta: ' + [!ok.len && '8 caracteres', !ok.letter && 'una letra', !ok.digit && 'un número'].filter(Boolean).join(', ') + '.'); $('newPassword').focus(); return; }
+  if (!ok.same) { passMsg('Las dos contraseñas no coinciden.'); $('newPassword2').focus(); return; }
+  const button = $('savePassword');
+  button.disabled = true; button.textContent = 'Guardando…';
+  try {
+    const token = await getAccessToken();
+    if (!token) throw new Error('Sin sesión');
+    await supabaseRequest('/auth/v1/user', { method: 'PUT', body: JSON.stringify({ password: $('newPassword').value }) }, token);
+    $('newPassword').value = ''; $('newPassword2').value = ''; passRules();
+    passMsg('Contraseña cambiada. Usala también en el Panel.', 'ok');
+    showToast('Contraseña cambiada');
+  } catch (error) {
+    const raw = String(error.message || error).toLowerCase();
+    passMsg(/same_password|different/.test(raw) ? 'Es la misma que ya tenías. Elegí otra.' : /weak|short/.test(raw) ? 'La contraseña es muy débil.' : /fetch|network|load failed/.test(raw) ? 'No hay conexión. Probá de nuevo.' : 'No se pudo cambiar. Volvé a entrar y probá de nuevo.');
+  } finally { button.disabled = false; button.textContent = 'Guardar contraseña'; }
+});
 const renderAccount = function () {
   const logged = !!session;
+  if (logged && /^Sin sesión/.test($('accountMessage').textContent)) accountMsg('', '');
   $('loginPanel').hidden = logged;
   $('loggedPanel').hidden = !logged;
   $('loggedEmail').textContent = session ? session.email || 'Cuenta activa' : '';
@@ -1772,15 +1840,15 @@ const authenticate = async function (mode) {
   const email = $('loginEmail').value.trim().toLowerCase();
   const password = $('loginPassword').value;
   const invalid = validateEmail(email);
-  if (invalid) { $('accountMessage').textContent = invalid; return; }
-  if (!password || password.length < 6) { $('accountMessage').textContent = 'Ingresá una contraseña de al menos 6 caracteres.'; return; }
+  if (invalid) { accountMsg(invalid, 'err'); $('loginEmail').focus(); return; }
+  if (!password || password.length < 6) { accountMsg('Ingresá una contraseña de al menos 6 caracteres.', 'err'); $('loginPassword').focus(); return; }
   if (mode === 'signup' && (password.length < 8 || !/[A-Za-z]/.test(password) || !/\d/.test(password))) {
-    $('accountMessage').textContent = 'Para crear la cuenta, usá al menos 8 caracteres, con letras y números.';
+    accountMsg('Para crear la cuenta, usá al menos 8 caracteres, con letras y números.', 'err');
     return;
   }
   const buttons = Array.from($('loginForm').querySelectorAll('button'));
   buttons.forEach(function (button) { button.disabled = true; });
-  $('accountMessage').textContent = mode === 'signup' ? 'Creando cuenta...' : 'Iniciando sesión...';
+  accountMsg(mode === 'signup' ? 'Creando cuenta…' : 'Iniciando sesión…', 'info');
   try {
     const path = mode === 'signup'
       ? '/auth/v1/signup?redirect_to=' + encodeURIComponent(AUTH_REDIRECT)
@@ -1790,7 +1858,7 @@ const authenticate = async function (mode) {
       body: JSON.stringify({ email: email, password: password })
     });
     if (mode === 'signup' && !result.access_token) {
-      $('accountMessage').textContent = 'Cuenta creada. Confirmá el enlace que llegó a tu correo y luego iniciá sesión.';
+      accountMsg('Cuenta creada. Confirmá el enlace que llegó a tu correo y luego iniciá sesión.', 'ok');
       return;
     }
     persistSession(result);
@@ -1802,10 +1870,10 @@ const authenticate = async function (mode) {
     renderAccount();
     await syncWithCloud(false);
     $('loginPassword').value = '';
-    $('accountMessage').textContent = 'Sesión iniciada. Tu lista está sincronizada.';
+    accountMsg('Sesión iniciada. Tu lista está sincronizada.', 'ok');
     showToast('Cuenta conectada');
   } catch (error) {
-    $('accountMessage').textContent = authError(error, mode);
+    accountMsg(authError(error, mode), 'err');
   } finally {
     buttons.forEach(function (button) { button.disabled = false; });
     renderAccount();
@@ -1819,15 +1887,16 @@ $('signupButton').addEventListener('click', function () { authenticate('signup')
 $('forgotButton').addEventListener('click', async function () {
   const email = $('loginEmail').value.trim().toLowerCase();
   const invalid = validateEmail(email);
-  if (invalid) { $('accountMessage').textContent = invalid; return; }
+  if (invalid) { accountMsg(invalid, 'err'); $('loginEmail').focus(); return; }
   try {
+    storage.set('yx.authFrom', 'compra');
     await supabaseRequest('/auth/v1/recover?redirect_to=' + encodeURIComponent(AUTH_REDIRECT), {
       method: 'POST',
       body: JSON.stringify({ email: email })
     });
-    $('accountMessage').textContent = 'Enviamos un enlace para restablecer la contraseña. Revisá también spam.';
+    accountMsg('Te mandamos un enlace a ' + email + '. Abrilo para elegir la contraseña nueva (mirá también en spam).', 'ok');
   } catch (error) {
-    $('accountMessage').textContent = authError(error, 'recovery');
+    accountMsg(authError(error, 'recovery'), 'err');
   }
 });
 $('logoutButton').addEventListener('click', function () {
@@ -1835,7 +1904,7 @@ $('logoutButton').addEventListener('click', function () {
   storage.set('panel.sess', null);
   switchUser('guest');
   renderAccount();
-  $('accountMessage').textContent = 'Sesión cerrada. La lista local de este navegador sigue disponible.';
+  accountMsg('Sesión cerrada. La lista local de este navegador sigue disponible.', 'info');
   showToast('Sesión cerrada');
 });
 $('syncButton').addEventListener('click', function () {
@@ -2094,6 +2163,7 @@ loadPromotions();
 (function () {
   const params = new URLSearchParams(location.search);
   const product = (params.get('producto') || '').trim().slice(0, 160), place = (params.get('lugar') || '').trim().slice(0, 80);
+  if (location.hash === '#perfil') { history.replaceState(null, '', location.pathname); refreshCrossLinks(); setView('profile'); return; }
   if (location.hash === '#pedidos') {
     const search = (params.get('buscar') || '').trim().slice(0, 120);
     history.replaceState(null, '', location.pathname);
@@ -2127,6 +2197,15 @@ document.addEventListener('keydown', function (event) {
   }
   if (event.key === 'Escape' && !$('calculatorView').hidden) setView('list');
 });
+// En el navegador de Android: ofrecer abrir la app instalada (si no está, el intent lleva a descargarla).
+(function () {
+  const inApp = /; wv\)/.test(navigator.userAgent) || !!window.Capacitor;
+  if (inApp || !/android/i.test(navigator.userAgent) || storage.get('compra.appBanner', '') === 'no') return;
+  const fallback = 'https://github.com/yosoymitxel/calculadora-para-descuentos/releases/latest';
+  $('appBannerOpen').href = 'intent:#Intent;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;package=py.yosoymitxel.compra;S.browser_fallback_url=' + encodeURIComponent(fallback) + ';end';
+  $('appBanner').hidden = false;
+  $('appBannerClose').addEventListener('click', function () { storage.set('compra.appBanner', 'no'); $('appBanner').hidden = true; });
+}());
 if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(function () {});
 // Dentro del APK (la WebView pone "; wv)" en el user agent) la tarjeta solo aparece si hay una versión más nueva.
 // El workflow escribe el número de compilación en data-build; los releases se llaman v1.0.<n>.

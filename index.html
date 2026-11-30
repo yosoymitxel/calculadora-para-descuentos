@@ -23,6 +23,12 @@
     <span class="topbar-end"><span class="sync-pill" id="syncStatus" role="status">Local</span><button data-apps></button></span>
   </header>
 
+  <aside class="app-banner" id="appBanner" hidden>
+    <span class="app-banner-mark" aria-hidden="true">C</span>
+    <span class="app-banner-text"><b>Abrir en la app</b><small>Funciona sin conexión</small></span>
+    <a class="primary-button" id="appBannerOpen" href="#">Abrir</a>
+    <button class="icon-action" id="appBannerClose" type="button" aria-label="No mostrar más" title="No mostrar más"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"></path></svg></button>
+  </aside>
   <main class="app-shell">
     <section class="view active" id="listView" aria-labelledby="listTitle">
       <h1 class="visually-hidden" id="listTitle">Lista de compra</h1>
@@ -113,7 +119,7 @@
             <label class="field-label" for="loginEmail">Correo</label>
             <input class="field-input" id="loginEmail" type="email" autocomplete="email" required placeholder="tu@correo.com">
             <label class="field-label" for="loginPassword">Contraseña</label>
-            <input class="field-input" id="loginPassword" type="password" autocomplete="current-password" minlength="6" required placeholder="Mínimo 6 caracteres">
+            <input class="field-input" id="loginPassword" type="password" autocomplete="current-password" minlength="6" required placeholder="Mínimo 6 caracteres" data-eye>
             <div class="account-actions">
               <button class="primary-button" type="submit">Entrar</button>
               <button class="secondary-button" id="signupButton" type="button">Crear cuenta</button>
@@ -127,6 +133,19 @@
             <button class="secondary-button" id="syncButton" type="button">Sincronizar</button>
             <button class="text-button danger-text" id="logoutButton" type="button">Cerrar sesión</button>
           </div>
+          <details class="pass-change">
+            <summary>Cambiar contraseña</summary>
+            <form id="passForm" class="account-form" novalidate>
+              <label class="field-label" for="newPassword">Nueva contraseña</label>
+              <input class="field-input" id="newPassword" type="password" autocomplete="new-password" data-eye aria-describedby="passRules">
+              <label class="field-label" for="newPassword2">Repetila</label>
+              <input class="field-input" id="newPassword2" type="password" autocomplete="new-password" data-eye>
+              <ul class="pass-rules" id="passRules"><li data-rule="len">8+ caracteres</li><li data-rule="letter">Una letra</li><li data-rule="digit">Un número</li><li data-rule="same">Coinciden</li></ul>
+              <p class="msg" id="passMessage" role="alert" hidden></p>
+              <button class="primary-button" id="savePassword" type="submit">Guardar contraseña</button>
+              <p class="pass-note">Es la misma cuenta del Panel: la nueva contraseña sirve en las dos.</p>
+            </form>
+          </details>
         </div>
         <p class="form-message" id="accountMessage" role="status" aria-live="polite">Sin sesión. La lista se guarda en este navegador.</p>
       </section>
