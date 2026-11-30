@@ -928,3 +928,14 @@ input[type="number"] { -moz-appearance: textfield; }
 .cap-toggle.is-swap .cap-text { animation: none; }
 .orders-summary div { padding: 10px 11px; }
 .orders-summary strong { font-size: clamp(14px, 3.9vw, 18px); }
+/* Herramienta: ecuación o regla de tres */
+.calc-mode { display: grid; grid-template-columns: 1fr 1fr; width: 100%; margin-bottom: 10px; background: var(--bg); }
+.calc-mode button { justify-content: center; }
+.rule-three { margin-top: 0; }
+.rule-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+.rule-head h3 { margin: 0; }
+.rule-use { justify-self: start; min-height: 32px; margin-top: 6px; padding: 0 12px; border: 0; border-radius: 8px; background: var(--surface-2); color: var(--text); font-size: 12px; font-weight: 700; }
+.compare-result-card.is-better .rule-use { background: var(--accent); color: var(--accent-text); }
+.rule-use:active { transform: scale(.97); }
+.rule-head { align-items: flex-start; }
+.rule-head .compare-hint { margin: 0; padding-top: 9px; }

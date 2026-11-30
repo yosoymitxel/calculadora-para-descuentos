@@ -1297,11 +1297,65 @@ $('calculatorKeys').addEventListener('click', function (event) {
   $('calculatorInput').value = equation;
   $('calculatorInput').dispatchEvent(new Event('input', { bubbles: true }));
 });
-$('toggleCalculator').addEventListener('click', function () {
-  const showRule = $('reglaTresCalculator').hidden;
-  $('reglaTresCalculator').hidden = !showRule;
-  $('mainCalculator').hidden = showRule;
-  this.textContent = showRule ? 'Volver a calculadora' : 'Regla de tres';
+$('calcMode').addEventListener('click', function (event) {
+  const button = event.target.closest('[data-calc-mode]');
+  if (!button) return;
+  const rule = button.dataset.calcMode === 'rule';
+  $('reglaTresCalculator').hidden = !rule;
+  $('mainCalculator').hidden = rule;
+  this.querySelectorAll('[data-calc-mode]').forEach(function (entry) { entry.setAttribute('aria-pressed', String(entry === button)); });
+  $('equationTitle').textContent = rule ? '¿Cuál conviene?' : 'Ecuación y teclado';
+});
+// Regla de tres ligada a la lista: el nombre sugiere productos, trae el último precio y lee la cantidad.
+const RULE_UNITS = { g: 'g', gr: 'g', grs: 'g', gramos: 'g', kg: 'kg', kilo: 'kg', kilos: 'kg', ml: 'ml', cc: 'ml', l: 'l', lt: 'l', lts: 'l', litro: 'l', litros: 'l', u: 'unidad', un: 'unidad', uni: 'unidad', unid: 'unidad', unidades: 'unidad' };
+const quantityFromName = function (name) {
+  const text = normalize(name).replace(/(\d) (\d)/g, '$1.$2');
+  const match = text.match(/(\d+(?:\.\d+)?) ?(kg|kilos?|grs?|gramos|g|ml|cc|lts?|litros?|l|unidades|unid|uni|un|u)\b/) || text.match(/\bx ?(\d+)\b/);
+  if (!match) return null;
+  return { quantity: Number(match[1]), unit: match[2] ? RULE_UNITS[match[2]] || 'g' : 'unidad' };
+};
+const fillRuleFromName = function (key) {
+  const name = $('compare' + key + 'Name').value.trim();
+  const item = state.items.find(function (entry) { return normalize(entry.name) === normalize(name); });
+  const before = ['Price', 'Quantity', 'Unit'].map(function (field) { return $('compare' + key + field).value; }).join('|');
+  if (item && !$('compare' + key + 'Price').value) {
+    const last = getLastPrice(item.id);
+    if (last) {
+      $('compare' + key + 'Price').value = String(Math.round(last.unitPrice || last.finalUnitPrice));
+      const fromOrder = last.fromOrder ? quantityFromName(last.product) : null;
+      if (fromOrder && !$('compare' + key + 'Quantity').value) { $('compare' + key + 'Quantity').value = String(fromOrder.quantity); $('compare' + key + 'Unit').value = fromOrder.unit; }
+    }
+  }
+  const parsed = quantityFromName(name);
+  if (parsed && !$('compare' + key + 'Quantity').value) { $('compare' + key + 'Quantity').value = String(parsed.quantity); $('compare' + key + 'Unit').value = parsed.unit; }
+  if (before !== ['Price', 'Quantity', 'Unit'].map(function (field) { return $('compare' + key + field).value; }).join('|')) calculateRuleOfThree();
+};
+['A', 'B'].forEach(function (key) { $('compare' + key + 'Name').addEventListener('change', function () { fillRuleFromName(key); }); });
+$('clearRule').addEventListener('click', function () {
+  ['A', 'B'].forEach(function (key) {
+    ['Name', 'Price', 'Quantity'].forEach(function (field) { $('compare' + key + field).value = ''; });
+    $('compare' + key + 'Unit').value = 'g';
+  });
+  calculateRuleOfThree();
+  $('compareAName').focus();
+});
+// "Usar" lleva el producto elegido al formulario de arriba, listo para Agregar.
+$('ruleCompareResult').addEventListener('click', function (event) {
+  const button = event.target.closest('[data-rule-use]');
+  if (!button) return;
+  const key = button.dataset.ruleUse;
+  const name = $('compare' + key + 'Name').value.trim() || ('Producto ' + key);
+  const item = state.items.find(function (entry) { return normalize(entry.name) === normalize(name); });
+  selectedItemId = item ? item.id : '';
+  $('calcProductName').value = name;
+  $('calcProductGroup').textContent = item ? shortGroup(item.group) : 'Libre';
+  $('calcProductGroup').hidden = false;
+  $('calcUnitPrice').value = String(Math.round(parseAmount($('compare' + key + 'Price').value)));
+  $('calcQuantity').value = '1';
+  $('addCalcItem').textContent = item && state.calculatorLines.some(function (line) { return line.itemId === item.id; }) ? 'Actualizar' : 'Agregar';
+  refreshCrossLinks();
+  calcFocusAdd = true;
+  scrollToCalculator();
 });
 const calculateRuleOfThree = function () {
   const products = ['A', 'B'].map(function (key) {
@@ -1326,14 +1380,17 @@ const calculateRuleOfThree = function () {
   const valueA = a.unitPrice * factor, valueB = b.unitPrice * factor;
   const winner = Math.abs(valueA - valueB) < 0.000001 ? null : valueA < valueB ? a : b;
   output.innerHTML = '<div class="compare-result-grid">' +
-    '<div class="compare-result-card' + (winner === a ? ' is-better' : '') + '"><span>' + escapeHTML(a.name) + '</span><strong>' + formatMoney(valueA) + '</strong><small>por ' + baseLabel + '</small></div>' +
-    '<div class="compare-result-card' + (winner === b ? ' is-better' : '') + '"><span>' + escapeHTML(b.name) + '</span><strong>' + formatMoney(valueB) + '</strong><small>por ' + baseLabel + '</small></div>' +
+    [a, b].map(function (product, index) {
+      const value = index ? valueB : valueA;
+      return '<div class="compare-result-card' + (winner === product ? ' is-better' : '') + '"><span>' + escapeHTML(product.name) + '</span><strong>' + formatMoney(value) + '</strong><small>por ' + baseLabel + '</small>' +
+        '<button class="rule-use" type="button" data-rule-use="' + product.key + '">' + (winner === product ? 'Usar este' : 'Usar') + '</button></div>';
+    }).join('') +
     '</div><p class="compare-verdict">' + (winner ? 'Conviene <strong>' + escapeHTML(winner.name) + '</strong>: tiene el menor precio por ' + baseLabel + '.' : 'Ambos productos tienen el mismo precio por ' + baseLabel + '.') + '</p>';
 };
-['compareAName', 'compareAPrice', 'compareAQuantity', 'compareAUnit', 'compareBName', 'compareBPrice', 'compareBQuantity', 'compareBUnit'].forEach(function (id) {
-  $(id).addEventListener('input', calculateRuleOfThree);
-  $(id).addEventListener('change', calculateRuleOfThree);
-});
+// Solo "input" (y "change" en los select): volver a pintar al perder el foco reemplazaba el botón "Usar"
+// entre el mousedown y el click, y el click se perdía.
+['compareAName', 'compareAPrice', 'compareAQuantity', 'compareBName', 'compareBPrice', 'compareBQuantity'].forEach(function (id) { $(id).addEventListener('input', calculateRuleOfThree); });
+['compareAUnit', 'compareBUnit'].forEach(function (id) { $(id).addEventListener('change', calculateRuleOfThree); });
 $('clearCalculator').addEventListener('click', function () {
   if (!state.calculatorLines.length) return;
   state.calculatorLines = [];

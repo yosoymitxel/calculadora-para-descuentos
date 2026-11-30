@@ -263,6 +263,10 @@
           <span class="panel-summary-title" id="equationTitle">Ecuación y teclado</span>
         </summary>
         <div class="keypad-body">
+          <div class="seg calc-mode" id="calcMode" role="group" aria-label="Herramienta">
+            <button type="button" data-calc-mode="keys" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"></rect><path d="M8 7h8M8 11h2m4 0h2m-8 4h2m4 0h2m-8 3h2"></path></svg><span>Ecuación</span></button>
+            <button type="button" data-calc-mode="rule" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M8 20h8M5 8h14M5 8l-3 6a3 3 0 0 0 6 0L5 8zm14 0-3 6a3 3 0 0 0 6 0l-3-6z"></path></svg><span>¿Cuál conviene?</span></button>
+          </div>
           <div id="mainCalculator">
             <label class="field-label" for="calculatorInput">Precio × cantidad + precio...</label>
             <textarea id="calculatorInput" class="field-input equation-input" rows="2" spellcheck="false" placeholder="25000*2+18000"></textarea>
@@ -274,26 +278,22 @@
             </div>
           </div>
           <div id="reglaTresCalculator" class="rule-three" hidden>
-            <h3>¿Cuál conviene más?</h3>
-            <p class="compare-hint">Compará dos presentaciones por su precio según la cantidad. Se calcula el costo por 100 g, 100 ml o unidad.</p>
+            <div class="rule-head"><p class="compare-hint">Elegí de tu lista o escribí; la cantidad sale del nombre (300 g, 1 l, x 12).</p><button class="text-button" id="clearRule" type="button">Limpiar</button></div>
             <div class="compare-products">
               <fieldset class="compare-product">
                 <legend>Producto A</legend>
-                <label><span class="field-label">Nombre</span><input class="field-input" id="compareAName" type="text" placeholder="Galletitas 300 g"></label>
+                <label><span class="field-label">Nombre</span><input class="field-input" id="compareAName" type="text" list="shoppingProductOptions" autocomplete="off" placeholder="Galletitas 300 g"></label>
                 <label><span class="field-label">Precio (G.)</span><input class="field-input" id="compareAPrice" type="number" min="0" step="1" inputmode="numeric" placeholder="5000"></label>
                 <div class="compare-quantity-row"><label><span class="field-label">Cantidad</span><input class="field-input" id="compareAQuantity" type="number" min="0" step="any" placeholder="300"></label><label><span class="field-label">Unidad</span><select class="field-input" id="compareAUnit"><option value="g">g</option><option value="kg">kg</option><option value="ml">ml</option><option value="l">l</option><option value="unidad">unidad</option></select></label></div>
               </fieldset>
               <fieldset class="compare-product">
                 <legend>Producto B</legend>
-                <label><span class="field-label">Nombre</span><input class="field-input" id="compareBName" type="text" placeholder="Galletitas 220 g"></label>
+                <label><span class="field-label">Nombre</span><input class="field-input" id="compareBName" type="text" list="shoppingProductOptions" autocomplete="off" placeholder="Galletitas 220 g"></label>
                 <label><span class="field-label">Precio (G.)</span><input class="field-input" id="compareBPrice" type="number" min="0" step="1" inputmode="numeric" placeholder="4000"></label>
                 <div class="compare-quantity-row"><label><span class="field-label">Cantidad</span><input class="field-input" id="compareBQuantity" type="number" min="0" step="any" placeholder="220"></label><label><span class="field-label">Unidad</span><select class="field-input" id="compareBUnit"><option value="g">g</option><option value="kg">kg</option><option value="ml">ml</option><option value="l">l</option><option value="unidad">unidad</option></select></label></div>
               </fieldset>
             </div>
             <div id="ruleCompareResult" class="compare-result" aria-live="polite"><p class="compare-hint">Ingresá precio y cantidad de ambos productos para compararlos.</p></div>
-          </div>
-          <div class="keypad-actions">
-            <button class="secondary-button" id="toggleCalculator" type="button">Regla de tres</button>
           </div>
         </div>
       </details>
