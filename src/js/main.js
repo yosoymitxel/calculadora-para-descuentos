@@ -159,7 +159,7 @@ const normalizeOrders = function (list, deleted) {
     return {
       id: String(order.id), store: String(order.store || '').trim(), date: String(order.date || '').slice(0, 10),
       number: String(order.number || '').trim(), category: String(order.category || '').trim(), url: String(order.url || '').trim(),
-      total: Math.max(0, Number(order.total) || 0), note: String(order.note || ''),
+      total: Math.max(0, Number(order.total) || 0), note: String(order.note || ''), status: String(order.status || '').trim(),
       items: (Array.isArray(order.items) ? order.items : []).filter(function (item) { return item && String(item.name || '').trim(); }).map(function (item) {
         return { name: String(item.name).trim(), price: Math.max(0, Number(item.price) || 0), qty: Number(item.qty) > 0 ? Number(item.qty) : 1 };
       }),
@@ -1756,6 +1756,7 @@ const parseOrderLine = function (line) {
 const orderLineText = function (item) {
   return (item.qty && item.qty !== 1 ? item.qty + 'x ' : '') + item.name + (item.price ? ' ' + Math.round(item.price) : '');
 };
+const isCancelled = function (order) { return /cancel|anulad|rechaz/i.test(order.status || ''); };
 const orderItemsTotal = function (items) { return items.reduce(function (sum, item) { return sum + (Number(item.price) || 0) * (Number(item.qty) || 1); }, 0); };
 const formatOrderDate = function (date) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return date || 'Sin fecha';
@@ -1791,9 +1792,10 @@ renderOrders = function () {
     if (sort === 'store') return a.store.localeCompare(b.store, 'es') || b.date.localeCompare(a.date);
     return b.date.localeCompare(a.date) || b.updatedAt - a.updatedAt;
   });
-  const spent = shown.reduce(function (sum, order) { return sum + order.total; }, 0);
+  const paid = shown.filter(function (order) { return !isCancelled(order); });
+  const spent = paid.reduce(function (sum, order) { return sum + order.total; }, 0);
   $('ordersSummary').innerHTML = state.orders.length
-    ? '<div><span>Gastado</span><strong>' + escapeHTML(formatMoney(spent)) + '</strong></div><div><span>Pedidos</span><strong>' + shown.length + '</strong></div><div><span>Promedio</span><strong>' + escapeHTML(formatMoney(shown.length ? spent / shown.length : 0)) + '</strong></div>'
+    ? '<div><span>Gastado</span><strong title="' + escapeHTML(formatMoney(spent)) + '">' + escapeHTML(spent >= 1e7 ? '₲ ' + (spent / 1e6).toLocaleString('es-PY', { maximumFractionDigits: 1 }) + ' M' : formatMoney(spent)) + '</strong></div><div><span>Pedidos</span><strong>' + paid.length + (paid.length !== shown.length ? '<small> +' + (shown.length - paid.length) + ' cancel.</small>' : '') + '</strong></div><div><span>Promedio</span><strong>' + escapeHTML(formatMoney(paid.length ? spent / paid.length : 0)) + '</strong></div>'
     : '';
   $('ordersSummary').hidden = !state.orders.length;
   $('orderCats').hidden = !state.orders.length;
@@ -1808,9 +1810,9 @@ renderOrders = function () {
         (item.price ? '<span class="order-item-price">' + escapeHTML(formatMoney(item.price)) + '</span>' : '<span></span>') +
         '<a class="order-compare" href="' + escapeHTML(panelSearchUrl(item.name)) + '" target="_blank" rel="noopener" title="Comparar precio hoy en el Panel" aria-label="Comparar precio de ' + escapeHTML(item.name) + '">Hoy ↗</a></li>';
     }).join('') + '</ul></details>' : '';
-    return '<article class="order-card" data-order-id="' + escapeHTML(order.id) + '">' +
+    return '<article class="order-card' + (isCancelled(order) ? ' is-cancelled' : '') + '" data-order-id="' + escapeHTML(order.id) + '">' +
       '<div class="order-top"><strong class="order-store">' + escapeHTML(order.store || 'Sin local') + '</strong><span class="order-total">' + escapeHTML(formatMoney(order.total)) + '</span></div>' +
-      '<div class="order-meta"><time datetime="' + escapeHTML(order.date) + '">' + escapeHTML(formatOrderDate(order.date)) + '</time>' + (order.number ? '<span>#' + escapeHTML(order.number) + '</span>' : '') + (order.category ? '<span class="order-cat">' + escapeHTML(order.category) + '</span>' : '') + '</div>' +
+      '<div class="order-meta"><time datetime="' + escapeHTML(order.date) + '">' + escapeHTML(formatOrderDate(order.date)) + '</time>' + (order.number ? '<span>#' + escapeHTML(order.number) + '</span>' : '') + (order.category ? '<span class="order-cat">' + escapeHTML(order.category) + '</span>' : '') + (isCancelled(order) ? '<span class="order-status">' + escapeHTML(order.status) + '</span>' : '') + '</div>' +
       items +
       '<div class="order-actions">' + (order.url ? '<a class="cross-link" href="' + escapeHTML(order.url) + '" target="_blank" rel="noopener">Ver pedido ↗</a>' : '<span></span>') +
       '<span class="order-buttons"><button class="icon-action" type="button" data-edit-order="' + escapeHTML(order.id) + '" aria-label="Editar pedido" title="Editar">' + ORDER_ICON_EDIT + '</button>' +
@@ -1868,6 +1870,33 @@ $('orderForm').addEventListener('submit', function (event) {
   showToast(wasEditing ? 'Pedido actualizado' : 'Pedido guardado');
 });
 $('addOrder').addEventListener('click', function () { openOrderDialog(null); });
+// Importar pedidos: {"orders":[...]} (o un respaldo completo). Se fusionan por id; lo importado reemplaza.
+$('importOrders').addEventListener('click', function () { $('importOrdersFile').click(); });
+$('importOrdersFile').addEventListener('change', async function () {
+  const file = this.files && this.files[0];
+  if (!file) return;
+  try {
+    if (file.size > 10 * 1024 * 1024) throw new Error('El archivo supera los 10 MB.');
+    const text = await file.text();
+    const start = text.indexOf('{');
+    const parsed = JSON.parse(start > 0 ? text.slice(start, text.lastIndexOf('}') + 1) : text);
+    const source = parsed.shoppingList || parsed;
+    const incoming = normalizeOrders(Array.isArray(source) ? source : source.orders).filter(function (order) { return order.store || order.items.length; });
+    if (!incoming.length) throw new Error('No encontré pedidos en el archivo.');
+    const now = Date.now(), known = new Set(state.orders.map(function (order) { return order.id; }));
+    incoming.forEach(function (order) { order.updatedAt = now; });
+    const ids = new Set(incoming.map(function (order) { return order.id; }));
+    state.deletedOrderIds = state.deletedOrderIds.filter(function (id) { return !ids.has(id); });
+    state.orders = mergeOrders(state.orders, incoming, state.deletedOrderIds);
+    const added = incoming.filter(function (order) { return !known.has(order.id); }).length;
+    touchState();
+    showToast(added + ' nuevos · ' + (incoming.length - added) + ' actualizados');
+  } catch (error) {
+    showToast('No se pudo importar: ' + String(error.message || error));
+  } finally {
+    this.value = '';
+  }
+});
 $('orderSearch').addEventListener('input', renderOrders);
 $('orderStore').addEventListener('change', renderOrders);
 $('orderSort').addEventListener('change', renderOrders);

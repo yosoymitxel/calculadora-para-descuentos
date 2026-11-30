@@ -891,3 +891,10 @@ input[type="number"] { -moz-appearance: textfield; }
 .order-grid .field-input, .order-dialog .field-input { width: 100%; min-width: 0; }
 .order-items-input { min-height: 96px; resize: vertical; font-size: 14px; line-height: 1.45; }
 .bottom-nav { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.orders-head-actions { display: flex; gap: 6px; }
+.orders-head .secondary-button { min-height: 40px; padding: 0 14px; }
+.orders-summary small { color: var(--muted); font: 600 11px var(--body); letter-spacing: 0; }
+.order-card.is-cancelled { opacity: .62; }
+.order-card.is-cancelled .order-total { text-decoration: line-through; text-decoration-thickness: 1px; }
+.order-status { padding: 1px 8px; border-radius: 999px; background: color-mix(in srgb, var(--danger) 14%, transparent); color: var(--danger); font-weight: 600; }
+@media (max-width: 380px) { .orders-head h1 { font-size: 24px; } .orders-head .primary-button, .orders-head .secondary-button { padding: 0 11px; } }

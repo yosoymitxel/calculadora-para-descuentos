@@ -75,7 +75,11 @@
     <section class="view orders-view" id="ordersView" aria-labelledby="ordersTitle" hidden>
       <header class="page-head orders-head">
         <h1 id="ordersTitle">Pedidos</h1>
-        <button class="primary-button" id="addOrder" type="button">Nuevo pedido</button>
+        <span class="orders-head-actions">
+          <button class="secondary-button" id="importOrders" type="button">Importar</button>
+          <button class="primary-button" id="addOrder" type="button">Nuevo pedido</button>
+          <input id="importOrdersFile" type="file" accept="application/json,.json,.txt" hidden>
+        </span>
       </header>
       <div class="orders-summary" id="ordersSummary" aria-live="polite"></div>
       <div class="list-toolbar">
