@@ -54,12 +54,44 @@
         <select id="referenceStore"></select>
       </label>
 
+      <div class="list-view-row">
+        <div class="seg" id="layoutToggle" role="group" aria-label="Vista de la lista">
+          <button type="button" data-layout="groups" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="1.5"></rect><rect x="13" y="4" width="7" height="7" rx="1.5"></rect><rect x="4" y="13" width="7" height="7" rx="1.5"></rect><rect x="13" y="13" width="7" height="7" rx="1.5"></rect></svg><span>Grupos</span></button>
+          <button type="button" data-layout="flat" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"></path></svg><span>Lista</span></button>
+        </div>
+        <label class="reference-store sort-field"><span>Orden</span>
+          <select id="listSort"><option value="group">Grupo</option><option value="name">Nombre</option><option value="priority">Prioridad</option><option value="pending">Pendientes primero</option><option value="price">Precio</option></select>
+        </label>
+      </div>
+
       <div class="list-meta"><span id="resultCount">Cargando...</span><button class="icon-action add-group-action" id="addGroupButton" type="button" aria-label="Agregar grupo" title="Agregar grupo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg></button></div>
       <div id="listContainer" class="list-groups" aria-live="polite"></div>
 
       <footer class="list-footer" id="listFooter" hidden>
         <button class="text-button" id="clearDone" type="button">Desmarcar comprados</button>
       </footer>
+    </section>
+
+    <section class="view orders-view" id="ordersView" aria-labelledby="ordersTitle" hidden>
+      <header class="page-head orders-head">
+        <h1 id="ordersTitle">Pedidos</h1>
+        <button class="primary-button" id="addOrder" type="button">Nuevo pedido</button>
+      </header>
+      <div class="orders-summary" id="ordersSummary" aria-live="polite"></div>
+      <div class="list-toolbar">
+        <label class="search-field">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"></circle><path d="m16 16 5 5"></path></svg>
+          <input id="orderSearch" type="search" placeholder="Buscar pedido o producto" autocomplete="off" aria-label="Buscar pedidos">
+        </label>
+        <div class="filter-row" id="orderCats" aria-label="Filtrar por categoría"></div>
+      </div>
+      <div class="list-view-row orders-filters">
+        <label class="reference-store sort-field"><span>Local</span><select id="orderStore"></select></label>
+        <label class="reference-store sort-field"><span>Orden</span>
+          <select id="orderSort"><option value="new">Más recientes</option><option value="old">Más antiguos</option><option value="total">Mayor monto</option><option value="store">Local</option></select>
+        </label>
+      </div>
+      <div class="orders-list" id="ordersList" aria-live="polite"></div>
     </section>
 
     <section class="view profile-view" id="profileView" aria-labelledby="profileTitle" hidden>
@@ -176,6 +208,7 @@
         </div>
         <div class="calc-cart-footer" id="calcCartFooter">
           <button class="primary-button" id="saveCalcPrices" type="button">Guardar precios</button>
+          <button class="secondary-button" id="calcToOrder" type="button">Guardar pedido</button>
           <button class="secondary-button" id="exportCalcCsv" type="button">CSV</button>
           <button class="text-button" id="clearCalculator" type="button">Vaciar</button>
         </div>
@@ -271,6 +304,10 @@
       <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"></rect><path d="M8 7h8M8 11h2m4 0h2m-8 4h2m4 0h2m-8 3h2"></path></svg>
       <span>Calculadora</span>
     </button>
+    <button class="nav-item" type="button" data-view="orders" aria-label="Pedidos">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14l-1 12H6L5 8z"></path><path d="M9 8V6a3 3 0 0 1 6 0v2"></path></svg>
+      <span>Pedidos</span>
+    </button>
     <button class="nav-item" type="button" data-view="profile" aria-label="Perfil">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"></circle><path d="M4.5 20a7.5 7.5 0 0 1 15 0"></path></svg>
       <span>Perfil</span>
@@ -278,6 +315,23 @@
   </nav>
 
   <dialog class="crud-dialog" id="crudDialog" aria-labelledby="crudTitle"><form id="crudForm"><div class="crud-dialog-head"><h2 id="crudTitle">Editar</h2><button class="icon-action" id="crudClose" type="button" aria-label="Cerrar" title="Cerrar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"></path></svg></button></div><label class="field-label" id="crudLabel" for="crudInput">Nombre</label><input class="field-input" id="crudInput" type="text" maxlength="100" autocomplete="off" required><p class="crud-hint" id="crudHint"></p><div class="crud-dialog-actions"><button class="secondary-button" id="crudCancel" type="button">Cancelar</button><button class="primary-button" type="submit">Guardar</button></div></form></dialog>
+  <dialog class="crud-dialog order-dialog" id="orderDialog" aria-labelledby="orderDialogTitle">
+    <form id="orderForm" novalidate>
+      <div class="crud-dialog-head"><h2 id="orderDialogTitle">Nuevo pedido</h2><button class="icon-action" id="orderClose" type="button" aria-label="Cerrar" title="Cerrar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"></path></svg></button></div>
+      <label><span class="field-label">Enlace del pedido</span><input class="field-input" id="orderUrl" type="url" inputmode="url" placeholder="https://nissei.com/py/sales/order/view/..." autocomplete="off"></label>
+      <div class="order-grid">
+        <label><span class="field-label">Local</span><input class="field-input" id="orderStoreInput" list="orderStoreOptions" required maxlength="80" autocomplete="off" placeholder="Nissei"></label>
+        <label><span class="field-label">Fecha</span><input class="field-input" id="orderDate" type="date" required></label>
+        <label><span class="field-label">N.º de pedido</span><input class="field-input" id="orderNumber" maxlength="40" autocomplete="off" placeholder="100012345"></label>
+        <label><span class="field-label">Categoría</span><input class="field-input" id="orderCategory" list="orderCategoryOptions" maxlength="60" autocomplete="off" placeholder="Electrónica"></label>
+      </div>
+      <label><span class="field-label">Productos, uno por línea</span><textarea class="field-input order-items-input" id="orderItems" rows="4" spellcheck="false" placeholder="2x Yerba Kurupí 1 kg 23500&#10;Auriculares JBL Tune 520 389000"></textarea></label>
+      <label><span class="field-label">Total (₲)</span><input class="field-input" id="orderTotal" type="number" min="0" step="1" inputmode="numeric" placeholder="Suma de los productos"></label>
+      <p class="crud-hint" id="orderHint"></p>
+      <div class="crud-dialog-actions"><button class="secondary-button" id="orderCancel" type="button">Cancelar</button><button class="primary-button" type="submit">Guardar</button></div>
+      <datalist id="orderStoreOptions"></datalist><datalist id="orderCategoryOptions"></datalist>
+    </form>
+  </dialog>
   <dialog class="crud-dialog confirm-dialog" id="confirmDialog" aria-labelledby="confirmTitle" aria-describedby="confirmMessage">
     <div class="confirm-dialog-content">
       <div class="crud-dialog-head">

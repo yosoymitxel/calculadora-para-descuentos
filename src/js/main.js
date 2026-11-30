@@ -149,7 +149,23 @@ const defaultState = function () {
     groups: DEFAULT_GROUPS.map(function (group) { return group.name; }),
     deletedGroupNames: [], deletedItemIds: [],
     items: DEFAULT_ITEMS.map(function (item) { return Object.assign({}, item); }),
-    calculatorLines: [], calculatorStore: '', priceHistory: [] };
+    calculatorLines: [], calculatorStore: '', priceHistory: [], orders: [], deletedOrderIds: [] };
+};
+// Pedidos: compras hechas (local, fecha, n.º, categoría, enlace, productos). No tocan el
+// historial de precios de la calculadora, que es el que usa "Precios de referencia".
+const normalizeOrders = function (list, deleted) {
+  const gone = new Set((Array.isArray(deleted) ? deleted : []).map(String));
+  return (Array.isArray(list) ? list : []).filter(function (order) { return order && typeof order === 'object' && order.id && !gone.has(String(order.id)); }).map(function (order) {
+    return {
+      id: String(order.id), store: String(order.store || '').trim(), date: String(order.date || '').slice(0, 10),
+      number: String(order.number || '').trim(), category: String(order.category || '').trim(), url: String(order.url || '').trim(),
+      total: Math.max(0, Number(order.total) || 0), note: String(order.note || ''),
+      items: (Array.isArray(order.items) ? order.items : []).filter(function (item) { return item && String(item.name || '').trim(); }).map(function (item) {
+        return { name: String(item.name).trim(), price: Math.max(0, Number(item.price) || 0), qty: Number(item.qty) > 0 ? Number(item.qty) : 1 };
+      }),
+      updatedAt: Number(order.updatedAt) || 0
+    };
+  });
 };
 const normalizeState = function (raw) {
   const source = raw && typeof raw === 'object' ? raw : {};
@@ -174,7 +190,9 @@ const normalizeState = function (raw) {
       return Object.assign({}, line, { id: String(line.id || ('calc-' + index + '-' + slug(line.product))), itemId: String(line.itemId || ''), unitPrice: Number(line.unitPrice) || 0, quantity: Number(line.quantity) || 1, sign: Number(line.sign) === -1 ? -1 : 1, updatedAt: Number(line.updatedAt) || 0 });
     }) : [],
     calculatorStore: String(source.calculatorStore || ''),
-    priceHistory: Array.isArray(source.priceHistory) ? source.priceHistory.filter(function (entry) { return entry && typeof entry === 'object' && typeof entry.itemId === 'string'; }) : []
+    priceHistory: Array.isArray(source.priceHistory) ? source.priceHistory.filter(function (entry) { return entry && typeof entry === 'object' && typeof entry.itemId === 'string'; }) : [],
+    orders: normalizeOrders(source.orders, source.deletedOrderIds),
+    deletedOrderIds: Array.from(new Set((Array.isArray(source.deletedOrderIds) ? source.deletedOrderIds : []).map(String)))
   };
 };
 
@@ -307,6 +325,7 @@ const SHORT_GROUPS = {
   'Descartables y cocina': 'Cocina',
   'Hogar y ferretería': 'Hogar'
 };
+let renderOrders = function () {}; // se define en la sección Pedidos
 const openGroupNames = new Set();
 let listInitialized = false;
 const shortGroup = function (name) { return SHORT_GROUPS[name] || name; };
@@ -315,10 +334,11 @@ const countLabel = function (count, singular, plural) {
 };
 const ICON_FLAG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4m0 0h11l-2 3 2 3H5"></path></svg>';
 const ICON_STAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 2.7 5.5 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.8 1-6.1L3.2 9.4l6.1-.9L12 3z"></path></svg>';
-const renderItem = function (item) {
+const renderItem = function (item, showGroup) {
   const last = getLastPrice(item.id, referenceStore);
   const withDiscount = last && last.discountAmount > 0 ? ' · c/desc. ' + formatMoney(last.finalUnitPrice) : '';
-  const priceHint = last ? '<span class="product-price-hint"><strong>' + escapeHTML(formatMoney(last.unitPrice || last.finalUnitPrice)) + '</strong>' + escapeHTML(withDiscount + (last.supermarket && !referenceStore ? ' · ' + last.supermarket : '') + (last.date ? ' · ' + last.date : '')) + '</span>' : '';
+  const groupTag = showGroup ? '<em class="product-group-tag">' + escapeHTML(shortGroup(item.group)) + '</em>' : '';
+  const priceHint = last || groupTag ? '<span class="product-price-hint">' + groupTag + (last ? '<strong>' + escapeHTML(formatMoney(last.unitPrice || last.finalUnitPrice)) + '</strong>' + escapeHTML(withDiscount + (last.supermarket && !referenceStore ? ' · ' + last.supermarket : '') + (last.date ? ' · ' + last.date : '')) : '') + '</span>' : '';
   return '<article class="product-row' + (item.checked ? ' is-done' : '') + '" data-item-id="' + escapeHTML(item.id) + '">' +
     '<label class="product-check"><input type="checkbox" data-check="' + escapeHTML(item.id) + '" ' + (item.checked ? 'checked' : '') + ' aria-label="Marcar ' + escapeHTML(item.name) + ' como comprado"></label>' +
     '<button class="product-main" type="button" data-open-calculator="' + escapeHTML(item.id) + '" title="' + escapeHTML(item.name) + '"><span class="product-name">' + escapeHTML(item.name) + '</span>' + priceHint + '</button>' +
@@ -329,6 +349,28 @@ const renderItem = function (item) {
     '<button class="icon-action item-crud-action danger-action" type="button" data-delete-item="' + escapeHTML(item.id) + '" aria-label="Eliminar ' + escapeHTML(item.name) + '" title="Eliminar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6m4-6v6M6 7l1 14h10l1-14M9 7V4h6v3"></path></svg></button></div></article>';
 };
 let referenceStore = storage.get('compra.referenceStore', '') || '';
+let listLayout = storage.get('compra.layout', 'groups') === 'flat' ? 'flat' : 'groups';
+let listSort = storage.get('compra.sort', 'group') || 'group';
+// Orden de productos; vale igual para la vista por grupos (dentro de cada grupo) y para la lista única.
+const itemSorter = function (mode, groups) {
+  const position = new Map(state.items.map(function (item, index) { return [item.id, index]; }));
+  const groupIndex = function (item) { return groups.indexOf(item.group); };
+  const byName = function (a, b) { return a.name.localeCompare(b.name, 'es', { sensitivity: 'base' }); };
+  const flag = function (value) { return value ? 1 : 0; };
+  const prices = new Map();
+  const priceOf = function (item) {
+    if (!prices.has(item.id)) { const last = getLastPrice(item.id, referenceStore); prices.set(item.id, last ? Number(last.unitPrice || last.finalUnitPrice) || Infinity : Infinity); }
+    return prices.get(item.id);
+  };
+  const natural = function (a, b) { return (groupIndex(a) - groupIndex(b)) || (position.get(a.id) - position.get(b.id)); };
+  return function (a, b) {
+    if (mode === 'name') return byName(a, b);
+    if (mode === 'priority') return (flag(b.priority) - flag(a.priority)) || (flag(b.preferred) - flag(a.preferred)) || natural(a, b);
+    if (mode === 'pending') return (flag(a.checked) - flag(b.checked)) || (flag(b.priority) - flag(a.priority)) || natural(a, b);
+    if (mode === 'price') { const pa = priceOf(a), pb = priceOf(b); return (pa === pb ? 0 : pa < pb ? -1 : 1) || byName(a, b); }
+    return natural(a, b);
+  };
+};
 const renderReferenceStores = function () {
   const select = $('referenceStore');
   const stores = Array.from(new Set(state.priceHistory.map(function (entry) { return entry.supermarket; }).filter(Boolean))).sort();
@@ -356,10 +398,18 @@ const renderList = function () {
   else if (activeFilter === 'done') resultLabel = countLabel(filtered.length, 'comprado', 'comprados');
   $('resultCount').textContent = resultLabel;
   const groups = Array.from(new Set((state.groups || []).concat(state.items.map(function (item) { return item.group; }))));
+  const sorter = itemSorter(listSort, groups);
+  container.classList.toggle('is-flat', listLayout === 'flat');
+  if (listLayout === 'flat') {
+    const rows = filtered.slice().sort(sorter);
+    container.innerHTML = rows.length ? '<div class="flat-list">' + rows.map(function (item) { return renderItem(item, true); }).join('') + '</div>' : '<div class="empty-state">No hay productos que coincidan.</div>';
+    finishListRender(checkedTotal);
+    return;
+  }
   if (!listInitialized) { listInitialized = true; if (window.matchMedia('(min-width: 700px)').matches) groups.forEach(function (name) { openGroupNames.add(name); }); }
   const forceOpen = !!query || activeFilter !== 'all';
   container.innerHTML = groups.map(function (groupName) {
-    const allItems = state.items.filter(function (item) { return item.group === groupName; }), items = filtered.filter(function (item) { return item.group === groupName; });
+    const allItems = state.items.filter(function (item) { return item.group === groupName; }), items = filtered.filter(function (item) { return item.group === groupName; }).sort(sorter);
     if (!items.length && (query || activeFilter !== 'all')) return '';
     const doneCount = allItems.filter(function (item) { return item.checked; }).length;
     const isOpen = forceOpen || openGroupNames.has(groupName), complete = allItems.length > 0 && doneCount === allItems.length;
@@ -371,10 +421,14 @@ const renderList = function () {
       '<button class="icon-action danger-action" type="button" data-delete-group="' + escapeHTML(groupName) + '" aria-label="Eliminar grupo" title="Eliminar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6m4-6v6M6 7l1 14h10l1-14M9 7V4h6v3"></path></svg></button></div>' +
       '<div class="postit-items">' + (items.length ? items.map(renderItem).join('') : '<p class="empty-group">Grupo vacío. Agregá un producto con +.</p>') + '</div></details>';
   }).join('') || '<div class="empty-state">No hay productos que coincidan.</div>';
+  finishListRender(checkedTotal);
+};
+const finishListRender = function (checkedTotal) {
   const productOptions = $('shoppingProductOptions');
   if (productOptions) productOptions.innerHTML = state.items.map(function (item) { return '<option value="' + escapeHTML(item.name) + '"></option>'; }).join('');
   $('historyCount').textContent = state.priceHistory.length + (state.priceHistory.length === 1 ? ' registro' : ' registros');
   $('listFooter').hidden = checkedTotal === 0; setSyncStatus(session ? 'account' : 'local');
+  renderOrders();
 };
 const touchState = function () {
   state.updatedAt = Math.max(Date.now(), (Number(state.updatedAt) || 0) + 1);
@@ -539,6 +593,20 @@ $('listContainer').addEventListener('change', function (event) {
   updateItem(checkbox.dataset.check, { checked: checkbox.checked });
 });
 $('searchInput').addEventListener('input', renderList);
+const syncLayoutButtons = function () {
+  $('layoutToggle').querySelectorAll('[data-layout]').forEach(function (button) { button.setAttribute('aria-pressed', String(button.dataset.layout === listLayout)); });
+  $('listSort').value = listSort;
+};
+$('layoutToggle').addEventListener('click', function (event) {
+  const button = event.target.closest('[data-layout]');
+  if (!button || button.dataset.layout === listLayout) return;
+  listLayout = button.dataset.layout; storage.set('compra.layout', listLayout);
+  syncLayoutButtons(); renderList();
+});
+$('listSort').addEventListener('change', function () {
+  listSort = this.value; storage.set('compra.sort', listSort); renderList();
+});
+syncLayoutButtons();
 $('referenceStore').addEventListener('change', function () { referenceStore = this.value; storage.set('compra.referenceStore', referenceStore); renderList(); });
 $('filterButtons').addEventListener('click', function (event) {
   const button = event.target.closest('[data-filter]');
@@ -570,7 +638,7 @@ $('listContainer').addEventListener('toggle', function (event) {
    Navegación y tema
    --------------------------------------------------------- */
 let activeView = 'list';
-const viewScroll = { list: 0, calculator: 0, profile: 0 };
+const viewScroll = { list: 0, calculator: 0, orders: 0, profile: 0 };
 const scrollToCalculator = function () {
   window.requestAnimationFrame(function () {
     const target = document.querySelector('#keypadPanel .panel-summary') || $('calculatorView');
@@ -581,7 +649,7 @@ const scrollToCalculator = function () {
   });
 };
 const setView = function (name) {
-  const view = ['list', 'calculator', 'profile'].includes(name) ? name : 'list';
+  const view = ['list', 'calculator', 'orders', 'profile'].includes(name) ? name : 'list';
   if (view === activeView) {
     if (view === 'calculator') scrollToCalculator();
     else window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -593,6 +661,8 @@ const setView = function (name) {
   $('listView').hidden = view !== 'list';
   $('profileView').hidden = view !== 'profile';
   $('calculatorView').hidden = view !== 'calculator';
+  $('ordersView').hidden = view !== 'orders';
+  $('ordersView').classList.toggle('active', view === 'orders');
   $('listView').classList.toggle('active', view === 'list');
   $('profileView').classList.toggle('active', view === 'profile');
   $('calculatorView').classList.toggle('active', view === 'calculator');
@@ -1342,12 +1412,13 @@ $('importFile').addEventListener('change', async function () {
       confirmText: 'Restaurar respaldo'
     });
     if (!confirmed) return;
-    const previousHistory = state.priceHistory;
+    const previousHistory = state.priceHistory, previousOrders = state.orders;
     state = applyDefaultCatalogMigration(normalizeState(imported));
     const historyKey = function (entry) { return entry.id || [entry.itemId, entry.date, entry.savedAt].join('|'); };
     const merged = new Map();
     previousHistory.concat(state.priceHistory).forEach(function (entry) { merged.set(historyKey(entry), entry); });
     state.priceHistory = Array.from(merged.values());
+    state.orders = mergeOrders(previousOrders, state.orders, state.deletedOrderIds);
     const now = Date.now();
     state.items.forEach(function (item) { item.updatedAt = now; });
     state.updatedAt = now;
@@ -1427,6 +1498,14 @@ const readCloudProfile = async function (token) {
   const rows = await supabaseRequest('/rest/v1/panel_profiles?select=data&limit=1', {}, token);
   return rows && rows[0] && rows[0].data && typeof rows[0].data === 'object' ? rows[0].data : null;
 };
+const mergeOrders = function (a, b, deleted) {
+  const byId = new Map();
+  (a || []).concat(b || []).forEach(function (order) {
+    const old = byId.get(order.id);
+    if (!old || Number(order.updatedAt || 0) >= Number(old.updatedAt || 0)) byId.set(order.id, order);
+  });
+  return normalizeOrders(Array.from(byId.values()), deleted);
+};
 const mergeStates = function (local, remote) {
   const left = applyDefaultCatalogMigration(local), right = applyDefaultCatalogMigration(remote);
   const deletedItemIds = Array.from(new Set(left.deletedItemIds.concat(right.deletedItemIds)));
@@ -1454,7 +1533,9 @@ const mergeStates = function (local, remote) {
     calculatorStore: Number(left.updatedAt || 0) >= Number(right.updatedAt || 0) ? left.calculatorStore : right.calculatorStore,
     priceHistory: Array.from(history.values()).sort(function (a, b) {
       return String(a.date || a.savedAt || '').localeCompare(String(b.date || b.savedAt || ''));
-    }).slice(-5000)
+    }).slice(-5000),
+    orders: mergeOrders(left.orders, right.orders, left.deletedOrderIds.concat(right.deletedOrderIds)),
+    deletedOrderIds: Array.from(new Set(left.deletedOrderIds.concat(right.deletedOrderIds)))
   };
 };
 const sameState = function (a, b) {
@@ -1472,7 +1553,9 @@ const sameState = function (a, b) {
       }),
       calculatorStore: normalized.calculatorStore,
       calculatorLines: normalized.calculatorLines.map(function (line) { return [line.id, line.itemId, line.product, line.unitPrice, line.quantity, line.updatedAt]; }),
-      history: normalized.priceHistory.map(function (entry) { return entry.id || [entry.itemId, entry.date, entry.savedAt].join('|'); }).sort()
+      history: normalized.priceHistory.map(function (entry) { return entry.id || [entry.itemId, entry.date, entry.savedAt].join('|'); }).sort(),
+      orders: normalized.orders.map(function (order) { return order.id + ':' + order.updatedAt; }).sort(),
+      deletedOrderIds: normalized.deletedOrderIds.slice().sort()
     });
   };
   return pick(a) === pick(b);
@@ -1646,6 +1729,182 @@ window.setInterval(function () {
 }, 45000);
 
 /* ---------------------------------------------------------
+   Pedidos: compras hechas, por local y categoría
+   --------------------------------------------------------- */
+const ORDER_SITES = [
+  [/shoppingchina\.com\.py/i, 'Shopping China'], [/tiendanaranja\.com\.py/i, 'Tienda Naranja'], [/nissei\.com/i, 'Nissei'],
+  [/biggie\.com\.py/i, 'Biggie'], [/stock\.com\.py/i, 'Stock'], [/superseis\.com\.py/i, 'Superseis'], [/tupi\.com\.py/i, 'Tupi'],
+  [/gonzalezgimenez/i, 'González Giménez'], [/bristol\.com\.py/i, 'Bristol'], [/casarica\.com\.py/i, 'Casa Rica'],
+  [/salemma\.com\.py/i, 'Salemma'], [/unicentro/i, 'Unicentro'], [/mercadolibre/i, 'Mercado Libre'], [/amazon\./i, 'Amazon']
+];
+const ORDER_CATEGORIES = ['Supermercado', 'Electrónica', 'Hogar', 'Ropa y calzado', 'Salud y belleza', 'Mascotas', 'Regalos'];
+const orderStoreFromUrl = function (url) { const hit = ORDER_SITES.find(function (site) { return site[0].test(url); }); return hit ? hit[1] : ''; };
+const orderNumberFromUrl = function (url) {
+  const match = String(url).match(/order_id\/(\d+)/i) || String(url).match(/(?:order|orders|pedido|pedidos|view)[\/=#-](?:id[\/=])?(\d{3,})/i);
+  return match ? match[1] : '';
+};
+// "2x Yerba 1 kg 23500" → {qty: 2, name: 'Yerba 1 kg', price: 23500}. El precio es el último número de 4+ cifras (o con puntos de miles).
+const parseOrderLine = function (line) {
+  let text = String(line || '').trim(), qty = 1, price = 0;
+  if (!text) return null;
+  const qtyMatch = text.match(/^(\d+(?:[.,]\d+)?)\s*[x×]\s+/i);
+  if (qtyMatch) { qty = Number(qtyMatch[1].replace(',', '.')) || 1; text = text.slice(qtyMatch[0].length); }
+  const priceMatch = text.match(/[\s:;|-]+(?:₲|gs\.?|g\.)?\s*(\d{1,3}(?:\.\d{3})+|\d{4,})\s*(?:₲|gs\.?)?$/i);
+  if (priceMatch) { price = Number(priceMatch[1].replace(/\./g, '')) || 0; text = text.slice(0, priceMatch.index).trim(); }
+  return text ? { name: text, price: price, qty: qty } : null;
+};
+const orderLineText = function (item) {
+  return (item.qty && item.qty !== 1 ? item.qty + 'x ' : '') + item.name + (item.price ? ' ' + Math.round(item.price) : '');
+};
+const orderItemsTotal = function (items) { return items.reduce(function (sum, item) { return sum + (Number(item.price) || 0) * (Number(item.qty) || 1); }, 0); };
+const formatOrderDate = function (date) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return date || 'Sin fecha';
+  return new Date(date + 'T12:00:00').toLocaleDateString('es-PY', { day: 'numeric', month: 'short', year: 'numeric' });
+};
+const orderCategories = function () {
+  return Array.from(new Set(ORDER_CATEGORIES.concat(state.groups.map(shortGroup), state.orders.map(function (order) { return order.category; })).filter(Boolean)));
+};
+let orderCategory = '';
+let editingOrderId = '';
+const panelSearchUrl = function (name) { return APP_PANEL + '?q=' + encodeURIComponent(name) + '#compras'; };
+const ORDER_ICON_EDIT = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5 4 4M4 20l4-.8L19 8a2.1 2.1 0 0 0-3-3L5 16l-1 4z"></path></svg>';
+const ORDER_ICON_DELETE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6m4-6v6M6 7l1 14h10l1-14M9 7V4h6v3"></path></svg>';
+renderOrders = function () {
+  const list = $('ordersList'); if (!list) return;
+  const query = normalize($('orderSearch').value), storeFilter = $('orderStore').value, sort = $('orderSort').value;
+  const stores = Array.from(new Set(state.orders.map(function (order) { return order.store; }).filter(Boolean))).sort(function (a, b) { return a.localeCompare(b, 'es'); });
+  $('orderStore').innerHTML = '<option value="">Todos</option>' + stores.map(function (store) { return '<option' + (store === storeFilter ? ' selected' : '') + '>' + escapeHTML(store) + '</option>'; }).join('');
+  if (storeFilter && stores.indexOf(storeFilter) === -1) $('orderStore').value = '';
+  const base = state.orders.filter(function (order) {
+    if ($('orderStore').value && order.store !== $('orderStore').value) return false;
+    return !query || normalize([order.store, order.number, order.category, order.items.map(function (item) { return item.name; }).join(' ')].join(' ')).includes(query);
+  });
+  const usedCategories = Array.from(new Set(state.orders.map(function (order) { return order.category || 'Sin categoría'; }))).sort(function (a, b) { return a.localeCompare(b, 'es'); });
+  if (orderCategory && usedCategories.indexOf(orderCategory) === -1) orderCategory = '';
+  $('orderCats').innerHTML = state.orders.length ? ['' ].concat(usedCategories).map(function (category) {
+    const count = category ? base.filter(function (order) { return (order.category || 'Sin categoría') === category; }).length : base.length;
+    return '<button class="filter-chip' + (category === orderCategory ? ' active' : '') + '" type="button" data-order-cat="' + escapeHTML(category) + '" aria-pressed="' + String(category === orderCategory) + '">' + escapeHTML(category || 'Todas') + ' <span class="chip-count">' + count + '</span></button>';
+  }).join('') : '';
+  const shown = base.filter(function (order) { return !orderCategory || (order.category || 'Sin categoría') === orderCategory; }).sort(function (a, b) {
+    if (sort === 'old') return a.date.localeCompare(b.date);
+    if (sort === 'total') return b.total - a.total;
+    if (sort === 'store') return a.store.localeCompare(b.store, 'es') || b.date.localeCompare(a.date);
+    return b.date.localeCompare(a.date) || b.updatedAt - a.updatedAt;
+  });
+  const spent = shown.reduce(function (sum, order) { return sum + order.total; }, 0);
+  $('ordersSummary').innerHTML = state.orders.length
+    ? '<div><span>Gastado</span><strong>' + escapeHTML(formatMoney(spent)) + '</strong></div><div><span>Pedidos</span><strong>' + shown.length + '</strong></div><div><span>Promedio</span><strong>' + escapeHTML(formatMoney(shown.length ? spent / shown.length : 0)) + '</strong></div>'
+    : '';
+  $('ordersSummary').hidden = !state.orders.length;
+  $('orderCats').hidden = !state.orders.length;
+  $('ordersList').previousElementSibling.hidden = !state.orders.length;
+  if (!state.orders.length) {
+    list.innerHTML = '<div class="empty-state orders-empty"><strong>Sin pedidos todavía</strong>Guardá cada compra con su local, fecha, n.º y enlace. Desde la calculadora, “Guardar pedido” la carga sola.</div>';
+    return;
+  }
+  list.innerHTML = shown.length ? shown.map(function (order) {
+    const items = order.items.length ? '<details class="order-items"><summary>' + countLabel(order.items.length, 'producto', 'productos') + '</summary><ul>' + order.items.map(function (item) {
+      return '<li><span class="order-item-name">' + (item.qty !== 1 ? '<b>' + escapeHTML(String(item.qty)) + '×</b> ' : '') + escapeHTML(item.name) + '</span>' +
+        (item.price ? '<span class="order-item-price">' + escapeHTML(formatMoney(item.price)) + '</span>' : '<span></span>') +
+        '<a class="order-compare" href="' + escapeHTML(panelSearchUrl(item.name)) + '" target="_blank" rel="noopener" title="Comparar precio hoy en el Panel" aria-label="Comparar precio de ' + escapeHTML(item.name) + '">Hoy ↗</a></li>';
+    }).join('') + '</ul></details>' : '';
+    return '<article class="order-card" data-order-id="' + escapeHTML(order.id) + '">' +
+      '<div class="order-top"><strong class="order-store">' + escapeHTML(order.store || 'Sin local') + '</strong><span class="order-total">' + escapeHTML(formatMoney(order.total)) + '</span></div>' +
+      '<div class="order-meta"><time datetime="' + escapeHTML(order.date) + '">' + escapeHTML(formatOrderDate(order.date)) + '</time>' + (order.number ? '<span>#' + escapeHTML(order.number) + '</span>' : '') + (order.category ? '<span class="order-cat">' + escapeHTML(order.category) + '</span>' : '') + '</div>' +
+      items +
+      '<div class="order-actions">' + (order.url ? '<a class="cross-link" href="' + escapeHTML(order.url) + '" target="_blank" rel="noopener">Ver pedido ↗</a>' : '<span></span>') +
+      '<span class="order-buttons"><button class="icon-action" type="button" data-edit-order="' + escapeHTML(order.id) + '" aria-label="Editar pedido" title="Editar">' + ORDER_ICON_EDIT + '</button>' +
+      '<button class="icon-action danger-action" type="button" data-delete-order="' + escapeHTML(order.id) + '" aria-label="Eliminar pedido" title="Eliminar">' + ORDER_ICON_DELETE + '</button></span></div></article>';
+  }).join('') : '<div class="empty-state">Ningún pedido coincide.</div>';
+};
+const openOrderDialog = function (order) {
+  editingOrderId = order && order.id || '';
+  $('orderDialogTitle').textContent = editingOrderId ? 'Editar pedido' : 'Nuevo pedido';
+  $('orderUrl').value = order && order.url || '';
+  $('orderStoreInput').value = order && order.store || '';
+  $('orderDate').value = order && order.date || localDate();
+  $('orderNumber').value = order && order.number || '';
+  $('orderCategory').value = order && order.category || '';
+  $('orderItems').value = order && order.items ? order.items.map(orderLineText).join('\n') : '';
+  $('orderTotal').value = order && order.total ? String(Math.round(order.total)) : '';
+  $('orderStoreOptions').innerHTML = Array.from(new Set(ORDER_SITES.map(function (site) { return site[1]; }).concat(state.orders.map(function (entry) { return entry.store; }), state.priceHistory.map(function (entry) { return entry.supermarket; })).filter(Boolean))).map(function (store) { return '<option value="' + escapeHTML(store) + '"></option>'; }).join('');
+  $('orderCategoryOptions').innerHTML = orderCategories().map(function (category) { return '<option value="' + escapeHTML(category) + '"></option>'; }).join('');
+  updateOrderHint();
+  $('orderDialog').showModal();
+  setTimeout(function () { (editingOrderId || order ? $('orderStoreInput') : $('orderUrl')).focus(); }, 30);
+};
+const updateOrderHint = function () {
+  const items = $('orderItems').value.split('\n').map(parseOrderLine).filter(Boolean);
+  const sum = orderItemsTotal(items);
+  $('orderTotal').placeholder = sum ? String(Math.round(sum)) : 'Suma de los productos';
+  $('orderHint').textContent = items.length ? countLabel(items.length, 'producto', 'productos') + (sum ? ' · suman ' + formatMoney(sum) : '') : '';
+};
+$('orderItems').addEventListener('input', updateOrderHint);
+$('orderUrl').addEventListener('input', function () {
+  const url = this.value.trim();
+  const store = orderStoreFromUrl(url), number = orderNumberFromUrl(url);
+  if (store && !$('orderStoreInput').value) $('orderStoreInput').value = store;
+  if (number && !$('orderNumber').value) $('orderNumber').value = number;
+});
+const closeOrderDialog = function () { editingOrderId = ''; $('orderDialog').close(); };
+$('orderClose').addEventListener('click', closeOrderDialog);
+$('orderCancel').addEventListener('click', closeOrderDialog);
+$('orderForm').addEventListener('submit', function (event) {
+  event.preventDefault();
+  const store = $('orderStoreInput').value.trim(), date = $('orderDate').value, url = $('orderUrl').value.trim();
+  if (!store) { $('orderHint').textContent = 'Falta el local.'; $('orderStoreInput').focus(); return; }
+  if (!date) { $('orderHint').textContent = 'Falta la fecha.'; $('orderDate').focus(); return; }
+  if (url && !/^https?:\/\//i.test(url)) { $('orderHint').textContent = 'El enlace tiene que empezar con https://'; $('orderUrl').focus(); return; }
+  const items = $('orderItems').value.split('\n').map(parseOrderLine).filter(Boolean);
+  const order = {
+    id: editingOrderId || makeId(), store: store, date: date, number: $('orderNumber').value.trim(), category: $('orderCategory').value.trim(), url: url,
+    total: parseAmount($('orderTotal').value) || orderItemsTotal(items), items: items, updatedAt: Date.now()
+  };
+  const index = state.orders.findIndex(function (entry) { return entry.id === order.id; });
+  if (index === -1) state.orders.push(order); else state.orders[index] = Object.assign({}, state.orders[index], order);
+  const wasEditing = !!editingOrderId;
+  closeOrderDialog();
+  touchState();
+  showToast(wasEditing ? 'Pedido actualizado' : 'Pedido guardado');
+});
+$('addOrder').addEventListener('click', function () { openOrderDialog(null); });
+$('orderSearch').addEventListener('input', renderOrders);
+$('orderStore').addEventListener('change', renderOrders);
+$('orderSort').addEventListener('change', renderOrders);
+$('orderCats').addEventListener('click', function (event) {
+  const chip = event.target.closest('[data-order-cat]');
+  if (!chip) return;
+  orderCategory = chip.dataset.orderCat;
+  renderOrders();
+});
+$('ordersList').addEventListener('click', async function (event) {
+  const edit = event.target.closest('[data-edit-order]');
+  if (edit) { openOrderDialog(state.orders.find(function (order) { return order.id === edit.dataset.editOrder; })); return; }
+  const remove = event.target.closest('[data-delete-order]');
+  if (!remove) return;
+  const order = state.orders.find(function (entry) { return entry.id === remove.dataset.deleteOrder; });
+  if (!order) return;
+  const confirmed = await askConfirmation({ title: 'Eliminar pedido', message: 'Se eliminará el pedido de ' + (order.store || 'este local') + ' del ' + formatOrderDate(order.date) + '.', confirmText: 'Eliminar', danger: true });
+  if (!confirmed) return;
+  state.orders = state.orders.filter(function (entry) { return entry.id !== order.id; });
+  state.deletedOrderIds = Array.from(new Set(state.deletedOrderIds.concat([order.id])));
+  touchState();
+  showToast('Pedido eliminado');
+});
+$('calcToOrder').addEventListener('click', function () {
+  if (!state.calculatorLines.length) { showToast('No hay productos para guardar'); return; }
+  const chosen = currentDiscountForSaving();
+  const store = chosen.promo ? promotionStore(chosen.promo) : $('storeSelect').value.trim();
+  const lines = state.calculatorLines.filter(function (line) { return Number(line.sign) !== -1; });
+  const first = lines[0] && state.items.find(function (item) { return item.id === lines[0].itemId; });
+  openOrderDialog({
+    store: store, date: localDate(), category: first ? shortGroup(first.group) : '',
+    items: lines.map(function (line) { return { name: line.product, price: Number(line.unitPrice) || 0, qty: Number(line.quantity) || 1 }; }),
+    total: getCartTotal()
+  });
+});
+
+/* ---------------------------------------------------------
    Inicio
    --------------------------------------------------------- */
 state = applyDefaultCatalogMigration(state);
@@ -1664,6 +1923,13 @@ loadPromotions();
 (function () {
   const params = new URLSearchParams(location.search);
   const product = (params.get('producto') || '').trim().slice(0, 160), place = (params.get('lugar') || '').trim().slice(0, 80);
+  if (location.hash === '#pedidos') {
+    const search = (params.get('buscar') || '').trim().slice(0, 120);
+    history.replaceState(null, '', location.pathname);
+    if (search) $('orderSearch').value = search;
+    refreshCrossLinks(); renderOrders(); setView('orders');
+    return;
+  }
   if (!product && !place && location.hash !== '#calculadora') { refreshCrossLinks(); return; }
   history.replaceState(null, '', location.pathname);
   if (place) { $('storeSelect').value = place; refreshStoreSearch(); }
