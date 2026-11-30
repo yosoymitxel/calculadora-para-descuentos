@@ -943,11 +943,12 @@ const populateDiscountSelect = function (autoSuggest) {
   $('levelSelect').value = valid ? preferred : '';
   renderDiscountTable();
 };
-const calculatePromoDiscount = function (total, promo, usedCap) {
+// userCap: el "Tope ₲" escrito a mano; si hay, manda sobre el tope que trae la promo.
+const calculatePromoDiscount = function (total, promo, userCap) {
   const percent = promotionDiscount(promo);
-  const cap = normalizePromoCap(promo);
+  const cap = userCap > 0 ? userCap : normalizePromoCap(promo);
   let saving = total * percent / 100;
-  if (cap > 0) saving = Math.min(saving, Math.max(cap - usedCap, 0));
+  if (cap > 0) saving = Math.min(saving, cap);
   saving = Math.min(total, saving);
   return { percent: percent, cap: cap, saving: saving, final: Math.max(0, total - saving) };
 };
@@ -1010,23 +1011,24 @@ const getDiscountRows = function () {
   const selected = $('levelSelect').value || '';
   const used = Math.max(0, parseAmount($('topeUsadoInput').value));
   const total = getCartTotal();
+  const capped = function (saving) { return used > 0 ? Math.min(saving, used) : saving; };
 
   if (selected === 'manual') {
     const percent = Math.max(0, Math.min(100, parseAmount($('manualDiscountInput').value)));
-    const saving = total * percent / 100;
+    const saving = capped(total * percent / 100);
     return [{
       key: 'manual', type: 'manual', name: 'Descuento manual',
-      bank: 'Manual', percent: percent, cap: 0,
+      bank: 'Manual', percent: percent, cap: used,
       saving: saving, final: Math.max(0, total - saving)
     }];
   }
 
   if (selected.indexOf('percent:') === 0) {
     const percent = Math.max(5, Math.min(90, Number(selected.slice(8)) || 0));
-    const saving = total * percent / 100;
+    const saving = capped(total * percent / 100);
     return [{
       key: selected, type: 'percentage', name: 'Descuento ' + percent + '%',
-      bank: 'Porcentaje', percent: percent, cap: 0,
+      bank: 'Porcentaje', percent: percent, cap: used,
       saving: saving, final: Math.max(0, total - saving)
     }];
   }
@@ -1052,11 +1054,6 @@ const updateSummaryDiscount = function (rows) {
   const selected = $('levelSelect').value || 'all';
   let active = selected === 'all' ? bestDiscount(rows) : rows[0] || null;
   if (!active) active = { saving: 0, final: getCartTotal() };
-  if (selected === 'manual') {
-    const percent = Math.max(0, Math.min(100, parseAmount($('manualDiscountInput').value)));
-    active.saving = getCartTotal() * percent / 100;
-    active.final = getCartTotal() - active.saving;
-  }
   $('discountAmount').textContent = formatMoney(active.saving || 0);
   const final = active.final == null ? getCartTotal() : active.final;
   $('finalAmount').textContent = formatMoney(final);
