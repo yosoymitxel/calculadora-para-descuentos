@@ -234,10 +234,10 @@
         </div>
         <div class="calc-tune-row">
           <div class="tune-field">
-            <button class="cap-toggle" id="capMode" type="button" data-mode="reintegro" title="Cambiar entre tope de reintegro y tope de compra">Tope reintegro <span aria-hidden="true">⇄</span></button>
+            <button class="cap-toggle" id="capMode" type="button" data-mode="reintegro" title="Cambiar entre tope de reintegro y tope de compra"><span class="cap-text"><small>Tope</small><b id="capModeLabel">Reintegro</b></span><span class="cap-icon" aria-hidden="true">⇄</span></button>
             <input class="field-input" type="number" id="topeUsadoInput" min="0" step="1" value="" placeholder="Sin tope" inputmode="numeric" aria-label="Tope de reintegro en guaraníes">
           </div>
-          <label class="tune-field"><span>Manual %</span>
+          <label class="tune-field"><span>Descuento %</span>
             <input class="field-input" type="number" id="manualDiscountInput" min="0" max="100" step="0.1" value="0" inputmode="decimal" aria-label="Descuento manual en porcentaje">
           </label>
         </div>
@@ -329,7 +329,10 @@
         <label><span class="field-label">Fecha</span><input class="field-input" id="orderDate" type="date" required></label>
         <label><span class="field-label">N.º de pedido</span><input class="field-input" id="orderNumber" maxlength="40" autocomplete="off" placeholder="100012345"></label>
         <label><span class="field-label">Categoría</span><input class="field-input" id="orderCategory" list="orderCategoryOptions" maxlength="60" autocomplete="off" placeholder="Electrónica"></label>
+        <label><span class="field-label">Descuento %</span><input class="field-input" id="orderDiscountPercent" type="number" min="0" max="100" step="0.1" inputmode="decimal" placeholder="0"></label>
+        <label><span class="field-label">Reintegro (₲)</span><input class="field-input" id="orderRefund" type="number" min="0" step="1" inputmode="numeric" placeholder="0"></label>
       </div>
+      <p class="order-discount-note" id="orderDiscountNote" hidden></p>
       <label><span class="field-label">Productos, uno por línea</span><textarea class="field-input order-items-input" id="orderItems" rows="4" spellcheck="false" placeholder="2x Yerba Kurupí 1 kg 23500&#10;Auriculares JBL Tune 520 389000"></textarea></label>
       <label><span class="field-label">Total (₲)</span><input class="field-input" id="orderTotal" type="number" min="0" step="1" inputmode="numeric" placeholder="Suma de los productos"></label>
       <p class="crud-hint" id="orderHint"></p>

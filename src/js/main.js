@@ -160,6 +160,8 @@ const normalizeOrders = function (list, deleted) {
       id: String(order.id), store: String(order.store || '').trim(), date: String(order.date || '').slice(0, 10),
       number: String(order.number || '').trim(), category: String(order.category || '').trim(), url: String(order.url || '').trim(),
       total: Math.max(0, Number(order.total) || 0), note: String(order.note || ''), status: String(order.status || '').trim(),
+      discountPercent: Math.max(0, Math.min(100, Number(order.discountPercent) || 0)), refund: Math.max(0, Number(order.refund) || 0),
+      discountLabel: String(order.discountLabel || ''), cap: Math.max(0, Number(order.cap) || 0), capMode: order.capMode === 'compra' ? 'compra' : order.cap ? 'reintegro' : '',
       items: (Array.isArray(order.items) ? order.items : []).filter(function (item) { return item && String(item.name || '').trim(); }).map(function (item) {
         return { name: String(item.name).trim(), price: Math.max(0, Number(item.price) || 0), qty: Number(item.qty) > 0 ? Number(item.qty) : 1 };
       }),
@@ -1064,6 +1066,8 @@ const updateSummaryDiscount = function (rows) {
   const selected = $('levelSelect').value || 'all';
   let active = selected === 'all' ? bestDiscount(rows) : rows[0] || null;
   if (!active) active = { saving: 0, final: getCartTotal() };
+  // El campo % muestra siempre el porcentaje en uso (promo, % elegido o manual).
+  if (selected !== 'manual' && document.activeElement !== $('manualDiscountInput')) $('manualDiscountInput').value = active.percent ? String(active.percent) : '0';
   $('discountAmount').textContent = formatMoney(active.saving || 0);
   const final = active.final == null ? getCartTotal() : active.final;
   $('finalAmount').textContent = formatMoney(final);
@@ -1216,7 +1220,7 @@ $('topeUsadoInput').addEventListener('input', renderDiscountTable);
 const renderCapMode = function () {
   const purchase = capMode === 'compra';
   $('capMode').dataset.mode = capMode;
-  $('capMode').firstChild.textContent = purchase ? 'Tope compra ' : 'Tope reintegro ';
+  $('capModeLabel').textContent = purchase ? 'Compra' : 'Reintegro';
   $('capMode').setAttribute('aria-label', (purchase ? 'Tope de compra' : 'Tope de reintegro') + '. Tocá para cambiar');
   $('topeUsadoInput').setAttribute('aria-label', purchase ? 'Monto máximo de compra con descuento, en guaraníes' : 'Reintegro máximo en guaraníes');
   $('topeUsadoInput').title = purchase ? 'El descuento se aplica hasta este monto de compra' : 'Reintegro máximo. Vacío: el tope de la promo, si tiene';
@@ -1229,7 +1233,11 @@ $('capMode').addEventListener('click', function () {
 });
 renderCapMode();
 $('manualDiscountInput').addEventListener('input', function () {
-  if (($('levelSelect').value || '').indexOf('percent:') === 0) $('levelSelect').value = 'manual';
+  // Escribir un % propio pasa a "Descuento manual"; el tope sigue aplicando.
+  if ($('levelSelect').value !== 'manual') {
+    if (!Array.from($('levelSelect').options).some(function (option) { return option.value === 'manual'; })) populateDiscountSelect();
+    $('levelSelect').value = 'manual';
+  }
   renderDiscountTable();
 });
 $('discountCompare').addEventListener('click', function (event) {
@@ -1337,7 +1345,7 @@ $('clearCalculator').addEventListener('click', function () {
 const currentDiscountForSaving = function () {
   const rows = getDiscountRows();
   const selected = $('levelSelect').value || 'all';
-  if (selected === 'manual') return { result: bestDiscount(rows), promo: null, percent: Math.max(0, Math.min(100, parseAmount($('manualDiscountInput').value))) };
+  if (selected === 'manual') return { result: rows[0] || null, promo: null, percent: Math.max(0, Math.min(100, parseAmount($('manualDiscountInput').value))) };
   let row = rows.find(function (entry) { return entry.key === selected; });
   if (!row) row = bestDiscount(rows);
   return {
@@ -1363,6 +1371,7 @@ $('saveCalcPrices').addEventListener('click', function () {
       unitPrice: Number(line.unitPrice), quantity: Number(line.quantity),
       subtotal: lineSubtotal, discountPercent: chosen.percent,
       discountCap: chosen.result && chosen.result.cap || null,
+      capMode: parseAmount($('topeUsadoInput').value) > 0 ? capMode : '',
       discountAmount: part, total: final,
       finalUnitPrice: final / Math.max(.000001, Number(line.quantity)),
       supermarket: store,
@@ -1824,6 +1833,7 @@ const orderCategories = function () {
 };
 let orderCategory = '';
 let editingOrderId = '';
+let orderDiscountExtra = {};
 const panelSearchUrl = function (name) { return APP_PANEL + '?q=' + encodeURIComponent(name) + '#compras'; };
 const ORDER_ICON_EDIT = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5 4 4M4 20l4-.8L19 8a2.1 2.1 0 0 0-3-3L5 16l-1 4z"></path></svg>';
 const ORDER_ICON_DELETE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6m4-6v6M6 7l1 14h10l1-14M9 7V4h6v3"></path></svg>';
@@ -1872,6 +1882,9 @@ renderOrders = function () {
     return '<article class="order-card' + (isCancelled(order) ? ' is-cancelled' : '') + '" data-order-id="' + escapeHTML(order.id) + '">' +
       '<div class="order-top"><strong class="order-store">' + escapeHTML(order.store || 'Sin local') + '</strong><span class="order-total">' + escapeHTML(formatMoney(order.total)) + '</span></div>' +
       '<div class="order-meta"><time datetime="' + escapeHTML(order.date) + '">' + escapeHTML(formatOrderDate(order.date)) + '</time>' + (order.number ? '<span>#' + escapeHTML(order.number) + '</span>' : '') + (order.category ? '<span class="order-cat">' + escapeHTML(order.category) + '</span>' : '') + (isCancelled(order) ? '<span class="order-status">' + escapeHTML(order.status) + '</span>' : '') + '</div>' +
+      (order.refund || order.discountPercent ? '<div class="order-discount">' +
+        '<span>Reintegro <b>' + escapeHTML(formatMoney(order.refund)) + '</b>' + escapeHTML((order.discountPercent ? ' · ' + formatNumber(order.discountPercent) + '%' : '') + (order.discountLabel ? ' · ' + order.discountLabel : '') + (order.cap ? ' · tope ' + (order.capMode === 'compra' ? 'compra ' : '') + formatMoney(order.cap) : '')) + '</span>' +
+        '<span>Neto <b>' + escapeHTML(formatMoney(Math.max(0, order.total - order.refund))) + '</b></span></div>' : '') +
       items +
       '<div class="order-actions">' + (order.url ? '<a class="cross-link" href="' + escapeHTML(order.url) + '" target="_blank" rel="noopener">Ver pedido ↗</a>' : '<span></span>') +
       '<span class="order-buttons"><button class="icon-action" type="button" data-edit-order="' + escapeHTML(order.id) + '" aria-label="Editar pedido" title="Editar">' + ORDER_ICON_EDIT + '</button>' +
@@ -1888,6 +1901,11 @@ const openOrderDialog = function (order) {
   $('orderCategory').value = order && order.category || '';
   $('orderItems').value = order && order.items ? order.items.map(orderLineText).join('\n') : '';
   $('orderTotal').value = order && order.total ? String(Math.round(order.total)) : '';
+  $('orderDiscountPercent').value = order && order.discountPercent ? String(order.discountPercent) : '';
+  $('orderRefund').value = order && order.refund ? String(Math.round(order.refund)) : '';
+  orderDiscountExtra = { discountLabel: order && order.discountLabel || '', cap: order && order.cap || 0, capMode: order && order.capMode || '' };
+  $('orderDiscountNote').hidden = !(orderDiscountExtra.discountLabel || orderDiscountExtra.cap);
+  $('orderDiscountNote').textContent = [orderDiscountExtra.discountLabel, orderDiscountExtra.cap ? 'Tope de ' + (orderDiscountExtra.capMode === 'compra' ? 'compra' : 'reintegro') + ' ' + formatMoney(orderDiscountExtra.cap) : ''].filter(Boolean).join(' · ');
   $('orderStoreOptions').innerHTML = Array.from(new Set(ORDER_SITES.map(function (site) { return site[1]; }).concat(state.orders.map(function (entry) { return entry.store; }), state.priceHistory.map(function (entry) { return entry.supermarket; })).filter(Boolean))).map(function (store) { return '<option value="' + escapeHTML(store) + '"></option>'; }).join('');
   $('orderCategoryOptions').innerHTML = orderCategories().map(function (category) { return '<option value="' + escapeHTML(category) + '"></option>'; }).join('');
   updateOrderHint();
@@ -1921,6 +1939,9 @@ $('orderForm').addEventListener('submit', function (event) {
     id: editingOrderId || makeId(), store: store, date: date, number: $('orderNumber').value.trim(), category: $('orderCategory').value.trim(), url: url,
     total: parseAmount($('orderTotal').value) || orderItemsTotal(items), items: items, updatedAt: Date.now()
   };
+  order.discountPercent = Math.max(0, Math.min(100, parseAmount($('orderDiscountPercent').value)));
+  order.refund = parseAmount($('orderRefund').value) || (order.discountPercent ? Math.round(order.total * order.discountPercent / 100) : 0);
+  Object.assign(order, orderDiscountExtra);
   const index = state.orders.findIndex(function (entry) { return entry.id === order.id; });
   if (index === -1) state.orders.push(order); else state.orders[index] = Object.assign({}, state.orders[index], order);
   const wasEditing = !!editingOrderId;
@@ -1988,7 +2009,12 @@ $('calcToOrder').addEventListener('click', function () {
   openOrderDialog({
     store: store, date: localDate(), category: first ? shortGroup(first.group) : '',
     items: lines.map(function (line) { return { name: line.product, price: Number(line.unitPrice) || 0, qty: Number(line.quantity) || 1 }; }),
-    total: getCartTotal()
+    total: getCartTotal(),
+    discountPercent: chosen.percent || 0,
+    refund: chosen.result ? Math.round(chosen.result.saving || 0) : 0,
+    discountLabel: chosen.promo ? promotionBankLabel(chosen.promo) + (chosen.promo.cards && chosen.promo.cards.length ? ' · ' + chosen.promo.cards.join(', ') : '') : chosen.result && chosen.result.type === 'manual' ? 'Manual' : '',
+    cap: parseAmount($('topeUsadoInput').value) || (chosen.result && chosen.result.cap) || 0,
+    capMode: parseAmount($('topeUsadoInput').value) > 0 ? capMode : chosen.result && chosen.result.cap ? 'reintegro' : ''
   });
 });
 

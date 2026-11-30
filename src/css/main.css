@@ -913,3 +913,18 @@ input[type="number"] { -moz-appearance: textfield; }
 .tune-field .field-input { min-width: 0; width: 100%; }
 .calc-tune-row { grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); }
 @media (max-width: 420px) { .calc-tune-row { grid-template-columns: 1fr; } }
+/* Botón de tope con tamaño fijo */
+.cap-toggle { width: 104px; justify-content: space-between; gap: 6px; padding: 0 8px; }
+.cap-text { display: grid; text-align: left; line-height: 1.05; }
+.cap-text small { color: var(--muted); font-size: 9px; font-weight: 600; letter-spacing: .02em; text-transform: uppercase; }
+.cap-text b { font-size: 11px; font-weight: 700; }
+.cap-toggle[data-mode="compra"] .cap-text small { color: inherit; opacity: .75; }
+.cap-toggle .cap-icon { color: var(--accent); font-size: 13px; }
+.cap-toggle.is-swap .cap-icon { animation: cap-swap .35s cubic-bezier(.2, .8, .2, 1); }
+.order-discount { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; padding: 7px 10px; border-radius: 10px; background: var(--accent-dim); color: var(--muted); font-size: 12px; }
+.order-discount b { color: var(--accent); font-weight: 700; }
+.order-discount span:last-child b { color: var(--text); }
+.order-discount-note { margin: -2px 0 0; color: var(--muted); font-size: 12px; }
+.cap-toggle.is-swap .cap-text { animation: none; }
+.orders-summary div { padding: 10px 11px; }
+.orders-summary strong { font-size: clamp(14px, 3.9vw, 18px); }
