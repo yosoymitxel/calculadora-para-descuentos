@@ -903,3 +903,13 @@ input[type="number"] { -moz-appearance: textfield; }
 .calc-add-card.is-flash #calcUnitPrice { animation: add-ring 1.4s ease-out; }
 @keyframes add-flash { 0%, 35% { box-shadow: 0 0 0 2px var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--surface)); } 100% { box-shadow: 0 0 0 0 transparent; } }
 @keyframes add-ring { 0%, 50% { box-shadow: 0 0 0 4px var(--accent-dim); } 100% { box-shadow: none; } }
+/* Tope: un solo campo que alterna entre reintegro y compra */
+.cap-toggle { display: inline-flex; flex: none; align-items: center; gap: 4px; min-height: 32px; padding: 0 9px; border: 0; border-radius: 8px; background: var(--surface-2); color: var(--text); font-size: 11px; font-weight: 700; white-space: nowrap; transition: background .15s, color .15s; }
+.cap-toggle span { color: var(--accent); font-size: 13px; }
+.cap-toggle[data-mode="compra"] { background: var(--accent-dim); color: var(--accent); }
+.cap-toggle:active { transform: scale(.97); }
+.cap-toggle.is-swap span { animation: cap-swap .35s cubic-bezier(.2, .8, .2, 1); }
+@keyframes cap-swap { from { transform: rotate(-180deg); } }
+.tune-field .field-input { min-width: 0; width: 100%; }
+.calc-tune-row { grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); }
+@media (max-width: 420px) { .calc-tune-row { grid-template-columns: 1fr; } }

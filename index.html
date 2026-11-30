@@ -233,9 +233,10 @@
           </label>
         </div>
         <div class="calc-tune-row">
-          <label class="tune-field"><span>Tope ₲</span>
-            <input class="field-input" type="number" id="topeUsadoInput" min="0" step="1" value="" placeholder="Sin tope" inputmode="numeric" aria-label="Tope de reintegro en guaraníes" title="Reintegro máximo. Vacío: el tope de la promo, si tiene">
-          </label>
+          <div class="tune-field">
+            <button class="cap-toggle" id="capMode" type="button" data-mode="reintegro" title="Cambiar entre tope de reintegro y tope de compra">Tope reintegro <span aria-hidden="true">⇄</span></button>
+            <input class="field-input" type="number" id="topeUsadoInput" min="0" step="1" value="" placeholder="Sin tope" inputmode="numeric" aria-label="Tope de reintegro en guaraníes">
+          </div>
           <label class="tune-field"><span>Manual %</span>
             <input class="field-input" type="number" id="manualDiscountInput" min="0" max="100" step="0.1" value="0" inputmode="decimal" aria-label="Descuento manual en porcentaje">
           </label>

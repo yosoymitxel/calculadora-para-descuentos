@@ -943,12 +943,22 @@ const populateDiscountSelect = function (autoSuggest) {
   $('levelSelect').value = valid ? preferred : '';
   renderDiscountTable();
 };
-// userCap: el "Tope ₲" escrito a mano; si hay, manda sobre el tope que trae la promo.
+// Tope escrito a mano, de dos tipos (botón ⇄):
+// - reintegro: devuelven como máximo ese monto; manda sobre el tope que trae la promo.
+// - compra: el % se aplica solo hasta ese monto de compra; el tope de la promo sigue valiendo.
+let capMode = storage.get('compra.capMode', 'reintegro') === 'compra' ? 'compra' : 'reintegro';
+const applyUserCap = function (total, percent, userCap, promoCap) {
+  const base = capMode === 'compra' && userCap > 0 ? Math.min(total, userCap) : total;
+  const cap = capMode === 'reintegro' && userCap > 0 ? userCap : promoCap || 0;
+  let saving = base * percent / 100;
+  if (cap > 0) saving = Math.min(saving, cap);
+  return { cap: cap, saving: Math.min(total, saving) };
+};
 const calculatePromoDiscount = function (total, promo, userCap) {
   const percent = promotionDiscount(promo);
-  const cap = userCap > 0 ? userCap : normalizePromoCap(promo);
-  let saving = total * percent / 100;
-  if (cap > 0) saving = Math.min(saving, cap);
+  const capped = applyUserCap(total, percent, userCap, normalizePromoCap(promo));
+  const cap = capped.cap;
+  let saving = capped.saving;
   saving = Math.min(total, saving);
   return { percent: percent, cap: cap, saving: saving, final: Math.max(0, total - saving) };
 };
@@ -1011,24 +1021,24 @@ const getDiscountRows = function () {
   const selected = $('levelSelect').value || '';
   const used = Math.max(0, parseAmount($('topeUsadoInput').value));
   const total = getCartTotal();
-  const capped = function (saving) { return used > 0 ? Math.min(saving, used) : saving; };
+
 
   if (selected === 'manual') {
     const percent = Math.max(0, Math.min(100, parseAmount($('manualDiscountInput').value)));
-    const saving = capped(total * percent / 100);
+    const result = applyUserCap(total, percent, used, 0), saving = result.saving;
     return [{
       key: 'manual', type: 'manual', name: 'Descuento manual',
-      bank: 'Manual', percent: percent, cap: used,
+      bank: 'Manual', percent: percent, cap: result.cap,
       saving: saving, final: Math.max(0, total - saving)
     }];
   }
 
   if (selected.indexOf('percent:') === 0) {
     const percent = Math.max(5, Math.min(90, Number(selected.slice(8)) || 0));
-    const saving = capped(total * percent / 100);
+    const result = applyUserCap(total, percent, used, 0), saving = result.saving;
     return [{
       key: selected, type: 'percentage', name: 'Descuento ' + percent + '%',
-      bank: 'Porcentaje', percent: percent, cap: used,
+      bank: 'Porcentaje', percent: percent, cap: result.cap,
       saving: saving, final: Math.max(0, total - saving)
     }];
   }
@@ -1203,6 +1213,21 @@ $('levelSelect').addEventListener('change', function () {
   renderDiscountTable();
 });
 $('topeUsadoInput').addEventListener('input', renderDiscountTable);
+const renderCapMode = function () {
+  const purchase = capMode === 'compra';
+  $('capMode').dataset.mode = capMode;
+  $('capMode').firstChild.textContent = purchase ? 'Tope compra ' : 'Tope reintegro ';
+  $('capMode').setAttribute('aria-label', (purchase ? 'Tope de compra' : 'Tope de reintegro') + '. Tocá para cambiar');
+  $('topeUsadoInput').setAttribute('aria-label', purchase ? 'Monto máximo de compra con descuento, en guaraníes' : 'Reintegro máximo en guaraníes');
+  $('topeUsadoInput').title = purchase ? 'El descuento se aplica hasta este monto de compra' : 'Reintegro máximo. Vacío: el tope de la promo, si tiene';
+};
+$('capMode').addEventListener('click', function () {
+  capMode = capMode === 'compra' ? 'reintegro' : 'compra';
+  storage.set('compra.capMode', capMode);
+  renderCapMode(); renderDiscountTable();
+  this.classList.remove('is-swap'); void this.offsetWidth; this.classList.add('is-swap');
+});
+renderCapMode();
 $('manualDiscountInput').addEventListener('input', function () {
   if (($('levelSelect').value || '').indexOf('percent:') === 0) $('levelSelect').value = 'manual';
   renderDiscountTable();
