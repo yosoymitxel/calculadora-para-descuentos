@@ -161,9 +161,9 @@ const normalizeOrders = function (list, deleted) {
       number: String(order.number || '').trim(), category: String(order.category || '').trim(), url: String(order.url || '').trim(),
       total: Math.max(0, Number(order.total) || 0), note: String(order.note || ''), status: String(order.status || '').trim(),
       discountPercent: Math.max(0, Math.min(100, Number(order.discountPercent) || 0)), refund: Math.max(0, Number(order.refund) || 0),
-      discountLabel: String(order.discountLabel || ''), cap: Math.max(0, Number(order.cap) || 0), capMode: order.capMode === 'compra' ? 'compra' : order.cap ? 'reintegro' : '',
+      discountLabel: String(order.discountLabel || ''), source: order.source === 'calc' ? 'calc' : '', cap: Math.max(0, Number(order.cap) || 0), capMode: order.capMode === 'compra' ? 'compra' : order.cap ? 'reintegro' : '',
       items: (Array.isArray(order.items) ? order.items : []).filter(function (item) { return item && String(item.name || '').trim(); }).map(function (item) {
-        return { name: String(item.name).trim(), price: Math.max(0, Number(item.price) || 0), qty: Number(item.qty) > 0 ? Number(item.qty) : 1 };
+        return { name: String(item.name).trim(), price: Math.max(0, Number(item.price) || 0), qty: Number(item.qty) > 0 ? Number(item.qty) : 1, refund: Math.max(0, Number(item.refund) || 0) };
       }),
       updatedAt: Number(order.updatedAt) || 0
     };
@@ -1423,6 +1423,13 @@ $('saveCalcPrices').addEventListener('click', function () {
     const part = subtotal > 0 ? saving * lineSubtotal / subtotal : 0;
     const final = Math.max(0, lineSubtotal - part);
     const promo = chosen.promo;
+    // Mismo producto, mismo local y mismo día = la misma compra: se reemplaza, no se duplica.
+    const sameKey = function (entry) {
+      return entry.date === date && (entry.supermarket || '') === (store || '') &&
+        (line.itemId ? entry.itemId === line.itemId : !entry.itemId && normalize(entry.product) === normalize(line.product));
+    };
+    const previous = state.priceHistory.findIndex(sameKey);
+    if (previous !== -1) state.priceHistory.splice(previous, 1);
     state.priceHistory.push({
       id: makeId(), itemId: line.itemId || '', product: line.product,
       unitPrice: Number(line.unitPrice), quantity: Number(line.quantity),
@@ -1448,11 +1455,44 @@ $('saveCalcPrices').addEventListener('click', function () {
     }
   });
   if (state.priceHistory.length > 5000) state.priceHistory = state.priceHistory.slice(-5000);
+  const orderResult = saveCartAsOrder(chosen, store, date, subtotal, saving);
   stateLineChanged();
   renderList();
   renderCalculator();
-  showToast(state.calculatorLines.length + ' precios guardados');
+  showToast(state.calculatorLines.length + ' precios guardados · pedido ' + (orderResult.created ? 'nuevo' : 'actualizado') + (store ? ' en ' + store : '') + ' (' + countLabel(orderResult.order.items.length, 'producto', 'productos') + ')');
 });
+// "Guardar precios" también arma el pedido. Mismo local + mismo día = la misma tanda:
+// se suman los productos nuevos y los repetidos se actualizan, así guardar varias veces no duplica.
+const saveCartAsOrder = function (chosen, store, date, subtotal, saving) {
+  const lines = state.calculatorLines.filter(function (line) { return Number(line.sign) !== -1; });
+  const promo = chosen.promo;
+  const incoming = lines.map(function (line) {
+    const lineSubtotal = Number(line.unitPrice) * Number(line.quantity);
+    return { name: line.product, price: Number(line.unitPrice) || 0, qty: Number(line.quantity) || 1, refund: Math.round(subtotal > 0 ? saving * lineSubtotal / subtotal : 0) };
+  });
+  let order = state.orders.find(function (entry) {
+    return entry.source === 'calc' && entry.date === date && (entry.store || '') === (store || '') && !/cancel|anulad|rechaz/i.test(entry.status || '');
+  });
+  const created = !order;
+  if (!order) {
+    const first = lines[0] && state.items.find(function (item) { return item.id === lines[0].itemId; });
+    order = { id: makeId(), source: 'calc', store: store || '', date: date, number: '', category: first ? shortGroup(first.group) : '', url: '', items: [], status: '' };
+    state.orders.push(order);
+  }
+  incoming.forEach(function (item) {
+    const index = order.items.findIndex(function (entry) { return normalize(entry.name) === normalize(item.name); });
+    if (index === -1) order.items.push(item); else order.items[index] = item;
+  });
+  order.total = order.items.reduce(function (sum, item) { return sum + (Number(item.price) || 0) * (Number(item.qty) || 1); }, 0);
+  order.refund = order.items.reduce(function (sum, item) { return sum + (Number(item.refund) || 0); }, 0);
+  order.discountPercent = chosen.percent || 0;
+  order.discountLabel = promo ? promotionBankLabel(promo) + (promo.cards && promo.cards.length ? ' · ' + promo.cards.join(', ') : '') : chosen.result && chosen.result.type === 'manual' ? 'Manual' : chosen.result && chosen.result.type === 'percentage' ? chosen.result.name : '';
+  const userCap = parseAmount($('topeUsadoInput').value);
+  order.cap = userCap || (chosen.result && chosen.result.cap) || 0;
+  order.capMode = userCap > 0 ? capMode : order.cap ? 'reintegro' : '';
+  order.updatedAt = Date.now();
+  return { order: order, created: created };
+};
 const exportCalculatorCSV = function () {
   const chosen = currentDiscountForSaving();
   const rows = [
@@ -2060,7 +2100,11 @@ $('orderForm').addEventListener('submit', function (event) {
   if (!store) { $('orderHint').textContent = 'Falta el local.'; $('orderStoreInput').focus(); return; }
   if (!date) { $('orderHint').textContent = 'Falta la fecha.'; $('orderDate').focus(); return; }
   if (url && !/^https?:\/\//i.test(url)) { $('orderHint').textContent = 'El enlace tiene que empezar con https://'; $('orderUrl').focus(); return; }
-  const items = $('orderItems').value.split('\n').map(parseOrderLine).filter(Boolean);
+  const before = state.orders.find(function (entry) { return entry.id === editingOrderId; });
+  const items = $('orderItems').value.split('\n').map(parseOrderLine).filter(Boolean).map(function (item) {
+    const old = before && before.items.find(function (entry) { return normalize(entry.name) === normalize(item.name); });
+    return old && old.refund ? Object.assign(item, { refund: old.refund }) : item;
+  });
   const order = {
     id: editingOrderId || makeId(), store: store, date: date, number: $('orderNumber').value.trim(), category: $('orderCategory').value.trim(), url: url,
     total: parseAmount($('orderTotal').value) || orderItemsTotal(items), items: items, updatedAt: Date.now()
@@ -2126,22 +2170,15 @@ $('ordersList').addEventListener('click', async function (event) {
   touchState();
   showToast('Pedido eliminado');
 });
+// "Guardar pedido": suma el carrito a la tanda del día (mismo local) y abre el pedido para completar n.º, enlace o categoría.
 $('calcToOrder').addEventListener('click', function () {
   if (!state.calculatorLines.length) { showToast('No hay productos para guardar'); return; }
   const chosen = currentDiscountForSaving();
   const store = chosen.promo ? promotionStore(chosen.promo) : $('storeSelect').value.trim();
-  const lines = state.calculatorLines.filter(function (line) { return Number(line.sign) !== -1; });
-  const first = lines[0] && state.items.find(function (item) { return item.id === lines[0].itemId; });
-  openOrderDialog({
-    store: store, date: localDate(), category: first ? shortGroup(first.group) : '',
-    items: lines.map(function (line) { return { name: line.product, price: Number(line.unitPrice) || 0, qty: Number(line.quantity) || 1 }; }),
-    total: getCartTotal(),
-    discountPercent: chosen.percent || 0,
-    refund: chosen.result ? Math.round(chosen.result.saving || 0) : 0,
-    discountLabel: chosen.promo ? promotionBankLabel(chosen.promo) + (chosen.promo.cards && chosen.promo.cards.length ? ' · ' + chosen.promo.cards.join(', ') : '') : chosen.result && chosen.result.type === 'manual' ? 'Manual' : '',
-    cap: parseAmount($('topeUsadoInput').value) || (chosen.result && chosen.result.cap) || 0,
-    capMode: parseAmount($('topeUsadoInput').value) > 0 ? capMode : chosen.result && chosen.result.cap ? 'reintegro' : ''
-  });
+  const result = saveCartAsOrder(chosen, store, localDate(), getCartTotal(), chosen.result ? chosen.result.saving || 0 : 0);
+  touchState();
+  openOrderDialog(result.order);
+  $('orderHint').textContent = result.created ? 'Pedido nuevo. Completá lo que falte.' : 'Se sumó al pedido de hoy en ' + (store || 'este local') + '.';
 });
 
 /* ---------------------------------------------------------

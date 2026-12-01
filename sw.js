@@ -1,5 +1,5 @@
 // Cache de la app para usarla sin conexión. Subir VERSION al cambiar archivos si se quiere forzar la limpieza.
-const VERSION = 'compra-v11';
+const VERSION = 'compra-v12';
 const SHELL = ['./', 'index.html', 'src/css/main.css', 'src/js/main.js'];
 const FONT_HOSTS = ['fonts.googleapis.com', 'fonts.gstatic.com'];
 
