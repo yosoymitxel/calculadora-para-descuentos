@@ -1,6 +1,6 @@
 // Cache de la app para usarla sin conexión. Subir VERSION al cambiar archivos si se quiere forzar la limpieza.
-const VERSION = 'compra-v13';
-const SHELL = ['./', 'index.html', 'src/css/main.css', 'src/js/main.js'];
+const VERSION = 'compra-v14';
+const SHELL = ['./', 'index.html', 'src/css/main.css', 'src/js/main.js', 'src/vendor/cleave-zen.umd.js'];
 const FONT_HOSTS = ['fonts.googleapis.com', 'fonts.gstatic.com'];
 
 self.addEventListener('install', function (event) {

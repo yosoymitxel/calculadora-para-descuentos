@@ -272,21 +272,18 @@ const parseAmount = function (value) {
   const parsed = Number(text.replace(',', '.'));
   return Number.isFinite(parsed) ? parsed : 0;
 };
-// Montos en ₲ con separador de miles mientras se escribe (input[data-money]); el cursor se conserva.
+// Montos en ₲ con separador de miles mientras se escribe (input[data-money]), con cleave-zen
+// (formatNumeral + registerCursorTracker para que el cursor no salte).
 const groupDigits = function (digits) { return digits.replace(/\B(?=(\d{3})+(?!\d))/g, '.'); };
+const MONEY_FORMAT = { delimiter: '.', numeralDecimalMark: ',', numeralDecimalScale: 0, stripLeadingZeroes: true };
 const formatMoneyInput = function (el) {
-  const raw = el.value, caret = el.selectionStart == null ? raw.length : el.selectionStart;
-  const before = raw.slice(0, caret).replace(/\D/g, '').length;
-  const digits = raw.replace(/\D/g, '').replace(/^0+(?=\d)/, '');
-  const out = digits ? groupDigits(digits) : '';
-  if (out === raw) return;
-  el.value = out;
-  let pos = 0, seen = 0;
-  while (pos < out.length && seen < before) { if (/\d/.test(out[pos])) seen++; pos++; }
-  if (document.activeElement === el) el.setSelectionRange(pos, pos);
+  if (!window.cleaveZen) { el.value = groupDigits(el.value.replace(/\D/g, '')); return; }
+  el.value = window.cleaveZen.formatNumeral(el.value, MONEY_FORMAT);
 };
 const moneyText = function (value) { const n = Math.round(Number(value) || 0); return n > 0 ? groupDigits(String(n)) : ''; };
-document.addEventListener('input', function (event) { if (event.target.matches && event.target.matches('input[data-money]')) formatMoneyInput(event.target); }, true);
+// El tracker se registra al enfocar (antes del primer input) y el formato corre después, en burbuja.
+document.addEventListener('focusin', function (event) { const el = event.target; if (window.cleaveZen && el.matches && el.matches('input[data-money]') && !el.CLEAVE_ZEN_cursor_tracker) window.cleaveZen.registerCursorTracker({ input: el, delimiter: '.' }); }, true);
+document.addEventListener('input', function (event) { if (event.target.matches && event.target.matches('input[data-money]')) formatMoneyInput(event.target); });
 // Borrar sobre un punto de miles borra el dígito de al lado (si no, el punto vuelve a aparecer y parece que no borra).
 document.addEventListener('keydown', function (event) {
   const el = event.target;
