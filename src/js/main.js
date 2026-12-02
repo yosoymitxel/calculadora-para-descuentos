@@ -265,10 +265,36 @@ const localDate = function () {
     return map.year + '-' + map.month + '-' + map.day;
   } catch (_) { return new Date().toISOString().slice(0, 10); }
 };
+// Acepta "1.250.000" (miles con punto, como se muestran los montos) y decimales con coma o punto.
 const parseAmount = function (value) {
-  const parsed = Number(String(value == null ? '' : value).trim().replace(',', '.'));
+  let text = String(value == null ? '' : value).trim().replace(/\s/g, '');
+  if (/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(text)) text = text.replace(/\./g, '');
+  const parsed = Number(text.replace(',', '.'));
   return Number.isFinite(parsed) ? parsed : 0;
 };
+// Montos en ₲ con separador de miles mientras se escribe (input[data-money]); el cursor se conserva.
+const groupDigits = function (digits) { return digits.replace(/\B(?=(\d{3})+(?!\d))/g, '.'); };
+const formatMoneyInput = function (el) {
+  const raw = el.value, caret = el.selectionStart == null ? raw.length : el.selectionStart;
+  const before = raw.slice(0, caret).replace(/\D/g, '').length;
+  const digits = raw.replace(/\D/g, '').replace(/^0+(?=\d)/, '');
+  const out = digits ? groupDigits(digits) : '';
+  if (out === raw) return;
+  el.value = out;
+  let pos = 0, seen = 0;
+  while (pos < out.length && seen < before) { if (/\d/.test(out[pos])) seen++; pos++; }
+  if (document.activeElement === el) el.setSelectionRange(pos, pos);
+};
+const moneyText = function (value) { const n = Math.round(Number(value) || 0); return n > 0 ? groupDigits(String(n)) : ''; };
+document.addEventListener('input', function (event) { if (event.target.matches && event.target.matches('input[data-money]')) formatMoneyInput(event.target); }, true);
+// Borrar sobre un punto de miles borra el dígito de al lado (si no, el punto vuelve a aparecer y parece que no borra).
+document.addEventListener('keydown', function (event) {
+  const el = event.target;
+  if (!el.matches || !el.matches('input[data-money]') || el.selectionStart !== el.selectionEnd) return;
+  const at = el.selectionStart;
+  if (event.key === 'Backspace' && el.value[at - 1] === '.') el.setSelectionRange(at - 1, at - 1);
+  if (event.key === 'Delete' && el.value[at] === '.') el.setSelectionRange(at + 1, at + 1);
+}, true);
 const makeId = function () {
   if (window.crypto && typeof window.crypto.randomUUID === 'function') return window.crypto.randomUUID();
   return 'price-' + Date.now() + '-' + Math.random().toString(36).slice(2, 10);
@@ -727,7 +753,7 @@ const openCalculatorForItem = function (itemId) {
   $('calcProductName').value = item.name;
   $('calcProductGroup').textContent = shortGroup(item.group);
   $('calcProductGroup').hidden = false;
-  $('calcUnitPrice').value = previous ? String(previous.unitPrice) : last ? String(last.unitPrice || '') : '';
+  $('calcUnitPrice').value = moneyText(previous ? previous.unitPrice : last ? last.unitPrice : 0);
   $('calcQuantity').value = previous ? String(previous.quantity || 1) : last ? String(last.quantity || 1) : '1';
   $('calcLastPrice').textContent = last
     ? 'Último: ' + formatMoney(last.finalUnitPrice || last.total) + (last.supermarket ? ' · ' + last.supermarket : '')
@@ -1006,7 +1032,7 @@ const renderCartTable = function () {
     const subtotal = (Number(line.sign) === -1 ? -1 : 1) * (Number(line.unitPrice) || 0) * (Number(line.quantity) || 1);
     return '<div class="cart-line" data-line-id="' + escapeHTML(line.id) + '">' +
       '<div class="cart-line-title"><span class="cart-product-name" title="' + escapeHTML(line.product || 'Producto libre') + '">' + escapeHTML(line.product || 'Producto libre') + '</span></div>' +
-      '<input class="table-input" type="number" min="0" step="1" inputmode="numeric" data-edit-price="' + escapeHTML(line.id) + '" value="' + escapeHTML(String(line.unitPrice)) + '" aria-label="Precio unitario de ' + escapeHTML(line.product) + '">' +
+      '<input class="table-input" type="text" inputmode="numeric" data-money autocomplete="off" data-edit-price="' + escapeHTML(line.id) + '" value="' + escapeHTML(moneyText(line.unitPrice)) + '" aria-label="Precio unitario de ' + escapeHTML(line.product) + '">' +
       '<input class="table-input" type="number" min="0.01" step="any" inputmode="decimal" data-edit-quantity="' + escapeHTML(line.id) + '" value="' + escapeHTML(String(line.quantity)) + '" aria-label="Cantidad de ' + escapeHTML(line.product) + '">' +
       '<div class="cart-line-total"><strong>' + escapeHTML(formatMoney(subtotal)) + '</strong></div>' +
       '<button class="remove-line" type="button" data-remove-line="' + escapeHTML(line.id) + '" aria-label="Quitar ' + escapeHTML(line.product) + '">×</button>' +
@@ -1321,7 +1347,7 @@ const fillRuleFromName = function (key) {
   if (item && !$('compare' + key + 'Price').value) {
     const last = getLastPrice(item.id);
     if (last) {
-      $('compare' + key + 'Price').value = String(Math.round(last.unitPrice || last.finalUnitPrice));
+      $('compare' + key + 'Price').value = moneyText(last.unitPrice || last.finalUnitPrice);
       const fromOrder = last.fromOrder ? quantityFromName(last.product) : null;
       if (fromOrder && !$('compare' + key + 'Quantity').value) { $('compare' + key + 'Quantity').value = String(fromOrder.quantity); $('compare' + key + 'Unit').value = fromOrder.unit; }
     }
@@ -1350,7 +1376,7 @@ $('ruleCompareResult').addEventListener('click', function (event) {
   $('calcProductName').value = name;
   $('calcProductGroup').textContent = item ? shortGroup(item.group) : 'Libre';
   $('calcProductGroup').hidden = false;
-  $('calcUnitPrice').value = String(Math.round(parseAmount($('compare' + key + 'Price').value)));
+  $('calcUnitPrice').value = moneyText(parseAmount($('compare' + key + 'Price').value));
   $('calcQuantity').value = '1';
   $('addCalcItem').textContent = item && state.calculatorLines.some(function (line) { return line.itemId === item.id; }) ? 'Actualizar' : 'Agregar';
   refreshCrossLinks();
@@ -2066,9 +2092,9 @@ const openOrderDialog = function (order) {
   $('orderNumber').value = order && order.number || '';
   $('orderCategory').value = order && order.category || '';
   $('orderItems').value = order && order.items ? order.items.map(orderLineText).join('\n') : '';
-  $('orderTotal').value = order && order.total ? String(Math.round(order.total)) : '';
+  $('orderTotal').value = order && order.total ? moneyText(order.total) : '';
   $('orderDiscountPercent').value = order && order.discountPercent ? String(order.discountPercent) : '';
-  $('orderRefund').value = order && order.refund ? String(Math.round(order.refund)) : '';
+  $('orderRefund').value = order && order.refund ? moneyText(order.refund) : '';
   orderDiscountExtra = { discountLabel: order && order.discountLabel || '', cap: order && order.cap || 0, capMode: order && order.capMode || '' };
   $('orderDiscountNote').hidden = !(orderDiscountExtra.discountLabel || orderDiscountExtra.cap);
   $('orderDiscountNote').textContent = [orderDiscountExtra.discountLabel, orderDiscountExtra.cap ? 'Tope de ' + (orderDiscountExtra.capMode === 'compra' ? 'compra' : 'reintegro') + ' ' + formatMoney(orderDiscountExtra.cap) : ''].filter(Boolean).join(' · ');
@@ -2081,7 +2107,7 @@ const openOrderDialog = function (order) {
 const updateOrderHint = function () {
   const items = $('orderItems').value.split('\n').map(parseOrderLine).filter(Boolean);
   const sum = orderItemsTotal(items);
-  $('orderTotal').placeholder = sum ? String(Math.round(sum)) : 'Suma de los productos';
+  $('orderTotal').placeholder = sum ? moneyText(sum) : 'Suma de los productos';
   $('orderHint').textContent = items.length ? countLabel(items.length, 'producto', 'productos') + (sum ? ' · suman ' + formatMoney(sum) : '') : '';
 };
 $('orderItems').addEventListener('input', updateOrderHint);
@@ -2215,7 +2241,7 @@ loadPromotions();
     selectedItemId = '';
     $('calcProductName').value = product;
     $('calcProductGroup').textContent = 'Libre'; $('calcProductGroup').hidden = false;
-    $('calcUnitPrice').value = String(Math.round(parseAmount(params.get('precio') || '')) || '');
+    $('calcUnitPrice').value = moneyText(parseAmount(params.get('precio') || ''));
     $('calcQuantity').value = String(Number(params.get('cant')) > 0 ? Number(params.get('cant')) : 1);
     $('addCalcItem').textContent = 'Agregar';
   }

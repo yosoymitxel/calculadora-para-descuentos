@@ -204,7 +204,7 @@
         <input class="field-input calc-product-input" id="calcProductName" type="text" list="shoppingProductOptions" placeholder="De tu lista o libre" autocomplete="off">
         <div class="calc-add-row">
           <label><span class="field-label">Precio (₲)</span>
-            <input class="field-input" id="calcUnitPrice" type="number" min="0" step="1" inputmode="numeric" placeholder="25000">
+            <input class="field-input" id="calcUnitPrice" type="text" inputmode="numeric" data-money autocomplete="off" placeholder="25.000">
           </label>
           <label><span class="field-label">Cant.</span>
             <input class="field-input" id="calcQuantity" type="number" min="0.01" step="any" value="1" inputmode="decimal">
@@ -254,7 +254,7 @@
         <div class="calc-tune-row">
           <div class="tune-field">
             <button class="cap-toggle" id="capMode" type="button" data-mode="reintegro" title="Cambiar entre tope de reintegro y tope de compra"><span class="cap-text"><small>Tope</small><b id="capModeLabel">Reintegro</b></span><span class="cap-icon" aria-hidden="true">⇄</span></button>
-            <input class="field-input" type="number" id="topeUsadoInput" min="0" step="1" value="" placeholder="Sin tope" inputmode="numeric" aria-label="Tope de reintegro en guaraníes">
+            <input class="field-input" type="text" id="topeUsadoInput" data-money autocomplete="off" value="" placeholder="Sin tope" inputmode="numeric" aria-label="Tope de reintegro en guaraníes">
           </div>
           <label class="tune-field"><span>Descuento %</span>
             <input class="field-input" type="number" id="manualDiscountInput" min="0" max="100" step="0.1" value="0" inputmode="decimal" aria-label="Descuento manual en porcentaje">
@@ -302,13 +302,13 @@
               <fieldset class="compare-product">
                 <legend>Producto A</legend>
                 <label><span class="field-label">Nombre</span><input class="field-input" id="compareAName" type="text" list="shoppingProductOptions" autocomplete="off" placeholder="Galletitas 300 g"></label>
-                <label><span class="field-label">Precio (G.)</span><input class="field-input" id="compareAPrice" type="number" min="0" step="1" inputmode="numeric" placeholder="5000"></label>
+                <label><span class="field-label">Precio (G.)</span><input class="field-input" id="compareAPrice" type="text" inputmode="numeric" data-money autocomplete="off" placeholder="5.000"></label>
                 <div class="compare-quantity-row"><label><span class="field-label">Cantidad</span><input class="field-input" id="compareAQuantity" type="number" min="0" step="any" placeholder="300"></label><label><span class="field-label">Unidad</span><select class="field-input" id="compareAUnit"><option value="g">g</option><option value="kg">kg</option><option value="ml">ml</option><option value="l">l</option><option value="unidad">unidad</option></select></label></div>
               </fieldset>
               <fieldset class="compare-product">
                 <legend>Producto B</legend>
                 <label><span class="field-label">Nombre</span><input class="field-input" id="compareBName" type="text" list="shoppingProductOptions" autocomplete="off" placeholder="Galletitas 220 g"></label>
-                <label><span class="field-label">Precio (G.)</span><input class="field-input" id="compareBPrice" type="number" min="0" step="1" inputmode="numeric" placeholder="4000"></label>
+                <label><span class="field-label">Precio (G.)</span><input class="field-input" id="compareBPrice" type="text" inputmode="numeric" data-money autocomplete="off" placeholder="4.000"></label>
                 <div class="compare-quantity-row"><label><span class="field-label">Cantidad</span><input class="field-input" id="compareBQuantity" type="number" min="0" step="any" placeholder="220"></label><label><span class="field-label">Unidad</span><select class="field-input" id="compareBUnit"><option value="g">g</option><option value="kg">kg</option><option value="ml">ml</option><option value="l">l</option><option value="unidad">unidad</option></select></label></div>
               </fieldset>
             </div>
@@ -349,11 +349,11 @@
         <label><span class="field-label">N.º de pedido</span><input class="field-input" id="orderNumber" maxlength="40" autocomplete="off" placeholder="100012345"></label>
         <label><span class="field-label">Categoría</span><input class="field-input" id="orderCategory" list="orderCategoryOptions" maxlength="60" autocomplete="off" placeholder="Electrónica"></label>
         <label><span class="field-label">Descuento %</span><input class="field-input" id="orderDiscountPercent" type="number" min="0" max="100" step="0.1" inputmode="decimal" placeholder="0"></label>
-        <label><span class="field-label">Reintegro (₲)</span><input class="field-input" id="orderRefund" type="number" min="0" step="1" inputmode="numeric" placeholder="0"></label>
+        <label><span class="field-label">Reintegro (₲)</span><input class="field-input" id="orderRefund" type="text" inputmode="numeric" data-money autocomplete="off" placeholder="0"></label>
       </div>
       <p class="order-discount-note" id="orderDiscountNote" hidden></p>
-      <label><span class="field-label">Productos, uno por línea</span><textarea class="field-input order-items-input" id="orderItems" rows="4" spellcheck="false" placeholder="2x Yerba Kurupí 1 kg 23500&#10;Auriculares JBL Tune 520 389000"></textarea></label>
-      <label><span class="field-label">Total (₲)</span><input class="field-input" id="orderTotal" type="number" min="0" step="1" inputmode="numeric" placeholder="Suma de los productos"></label>
+      <label><span class="field-label">Productos, uno por línea</span><textarea class="field-input order-items-input" id="orderItems" rows="4" spellcheck="false" placeholder="2x Yerba Kurupí 1 kg 23.500&#10;Auriculares JBL Tune 520 389.000"></textarea></label>
+      <label><span class="field-label">Total (₲)</span><input class="field-input" id="orderTotal" type="text" inputmode="numeric" data-money autocomplete="off" placeholder="Suma de los productos"></label>
       <p class="crud-hint" id="orderHint"></p>
       <div class="crud-dialog-actions"><button class="secondary-button" id="orderCancel" type="button">Cancelar</button><button class="primary-button" type="submit">Guardar</button></div>
       <datalist id="orderStoreOptions"></datalist><datalist id="orderCategoryOptions"></datalist>
