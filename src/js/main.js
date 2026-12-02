@@ -608,8 +608,16 @@ $('listContainer').addEventListener('click', async function (event) {
     members.forEach(function (item) { state.deletedItemIds = Array.from(new Set(state.deletedItemIds.concat([item.id]))); });
     state.items = state.items.filter(function (item) { return item.group !== name; });
     state.calculatorLines.forEach(function (line) { if (members.some(function (item) { return item.id === line.itemId; })) line.itemId = ''; });
+    const groupIndex = state.groups.indexOf(name);
     state.groups = state.groups.filter(function (group) { return group !== name; });
-    openGroupNames.delete(name); touchState(); showToast('Grupo eliminado'); return;
+    openGroupNames.delete(name); touchState(); scheduleCloudSync(UNDO_WINDOW);
+    showToast('Grupo eliminado', { label: 'Deshacer', run: function () {
+      state.deletedGroupNames = state.deletedGroupNames.filter(function (group) { return group !== name; });
+      if (!state.groups.includes(name)) state.groups.splice(groupIndex < 0 ? state.groups.length : groupIndex, 0, name);
+      restoreItems(members);
+      openGroupNames.add(name); touchState(); showToast('Grupo recuperado');
+    } });
+    return;
   }
   const editItem = event.target.closest('[data-edit-item]');
   if (editItem) { const item = state.items.find(function (entry) { return entry.id === editItem.dataset.editItem; }); if (item) openCrudDialog('item-edit', item.group, item.id); return; }
@@ -628,7 +636,12 @@ $('listContainer').addEventListener('click', async function (event) {
     state.deletedItemIds = Array.from(new Set(state.deletedItemIds.concat([id])));
     state.items = state.items.filter(function (entry) { return entry.id !== id; });
     state.calculatorLines.forEach(function (line) { if (line.itemId === id) line.itemId = ''; });
-    touchState(); showToast('Producto eliminado'); return;
+    touchState(); scheduleCloudSync(UNDO_WINDOW);
+    showToast('Producto eliminado', { label: 'Deshacer', run: function () {
+      if (!state.groups.includes(item.group)) state.groups.push(item.group);
+      restoreItems([item]); touchState(); showToast('Producto recuperado');
+    } });
+    return;
   }
   const priority = event.target.closest('[data-priority]');
   if (priority) {
@@ -1870,12 +1883,19 @@ const syncWithCloud = async function (quiet) {
     syncPromise = null;
   }
 };
-const scheduleCloudSync = function () {
+// delay mayor tras un borrado: deja la ventana de "Deshacer" antes de que el borrado llegue a la nube.
+const scheduleCloudSync = function (delay) {
   if (!session || activeUserId === 'guest') return;
   clearTimeout(syncTimer);
   syncTimer = setTimeout(function () {
     syncWithCloud(true).catch(function () {});
-  }, 750);
+  }, delay || 750);
+};
+const UNDO_WINDOW = 8000;
+// Restaura productos borrados con id nuevo: si el borrado ya se sincronizó, el id viejo queda marcado como eliminado.
+const restoreItems = function (items) {
+  const now = Date.now();
+  items.forEach(function (item) { state.items.push(Object.assign({}, item, { id: 'item-' + makeId(), updatedAt: now })); });
 };
 const validateEmail = function (value) {
   const email = String(value || '').trim();
