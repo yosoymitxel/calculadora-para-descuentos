@@ -14,6 +14,7 @@
   <script src="src/vendor/cleave-zen.umd.js" defer></script>
   <script src="src/js/main.js" defer></script>
   <script src="https://yosoymitxel.github.io/Web-scrapping/apps.js" defer></script>
+  <script src="https://yosoymitxel.github.io/Web-scrapping/scanner.js" defer></script>
 </head>
 <body>
   <header class="topbar">
@@ -202,7 +203,10 @@
           <span class="calc-item-state" id="calcProductGroup" hidden>Libre</span>
           <a class="cross-link" id="calcCompare" href="https://yosoymitxel.github.io/Web-scrapping/#compras" target="_blank" rel="noopener" hidden>Comparar precios ↗</a>
         </div>
-        <input class="field-input calc-product-input" id="calcProductName" type="text" list="shoppingProductOptions" placeholder="De tu lista o libre" autocomplete="off">
+        <div class="calc-product-row">
+          <input class="field-input calc-product-input" id="calcProductName" type="text" list="shoppingProductOptions" placeholder="De tu lista o libre" autocomplete="off">
+          <button class="scan-button" id="calcScan" type="button" aria-label="Escanear código de barras" title="Escanear código de barras"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7V5a1 1 0 0 1 1-1h2M17 4h2a1 1 0 0 1 1 1v2M20 17v2a1 1 0 0 1-1 1h-2M7 20H5a1 1 0 0 1-1-1v-2M8 8v8M11 8v8M14 8v8M17 8v8"></path></svg></button>
+        </div>
         <div class="calc-add-row">
           <label><span class="field-label">Precio (₲)</span>
             <input class="field-input" id="calcUnitPrice" type="text" inputmode="numeric" data-money autocomplete="off" placeholder="25.000">

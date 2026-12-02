@@ -1214,6 +1214,33 @@ $('calcProductName').addEventListener('input', function () {
     $('addCalcItem').textContent = 'Agregar';
   }
 });
+// Escanear: el producto (y el precio de la tienda elegida) llega al formulario de agregar.
+// El escáner vive en el Panel (scanner.js) y busca en Rebuscate; necesita conexión.
+const fillFromScan = function (product, offer) {
+  const name = product.name || product.code;
+  const item = state.items.find(function (entry) { return normalize(entry.name) === normalize(name); });
+  selectedItemId = item ? item.id : '';
+  $('calcProductName').value = name;
+  $('calcProductGroup').textContent = item ? shortGroup(item.group) : 'Libre';
+  $('calcProductGroup').hidden = false;
+  $('calcUnitPrice').value = moneyText(offer ? offer.price : product.low);
+  $('calcQuantity').value = '1';
+  $('calcLastPrice').textContent = product.offers && product.offers.length ? 'Más barato: ' + formatMoney(product.low) + ' en ' + product.offers[0].shop + ' · ' + product.offers.length + ' tiendas' : '';
+  $('addCalcItem').textContent = 'Agregar';
+  if (offer) { $('storeSelect').value = offer.shop; refreshStoreSearch(); }
+  refreshCrossLinks();
+  calcFocusAdd = true;
+  scrollToCalculator();
+};
+$('calcScan').addEventListener('click', function () {
+  if (!window.yxScan) { showToast(navigator.onLine ? 'El escáner está cargando, probá en un segundo' : 'Para escanear hace falta conexión'); return; }
+  const css = getComputedStyle(document.documentElement);
+  window.yxScan.open({
+    accent: css.getPropertyValue('--accent').trim(), accentText: css.getPropertyValue('--accent-text').trim(),
+    offerAction: { label: 'Usar', run: fillFromScan },
+    mainAction: { label: 'Usar sin local', labelEmpty: 'Escribir el nombre', run: function (product) { fillFromScan(product, null); if (!product.name) { $('calcProductName').value = ''; $('calcProductName').focus(); } } }
+  });
+});
 const refreshStoreSearch = function () {
   state.calculatorStore = $('storeSelect').value.trim();
   stateLineChanged();

@@ -975,3 +975,10 @@ input[type="number"] { -moz-appearance: textfield; }
 .app-banner-text b { font-size: 14px; }
 .app-banner-text small { color: var(--muted); font-size: 12px; }
 .app-banner .primary-button { min-height: 36px; padding: 0 16px; }
+
+/* Escanear código de barras junto al producto */
+.calc-product-row { display: flex; gap: 6px; }
+.calc-product-row .calc-product-input { flex: 1; min-width: 0; }
+.scan-button { display: grid; flex: none; width: 48px; place-items: center; border: 0; border-radius: var(--radius-s); background: var(--accent-dim); color: var(--accent); }
+.scan-button svg { width: 22px; height: 22px; }
+.scan-button:active { transform: scale(.96); }
