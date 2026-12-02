@@ -296,13 +296,23 @@ const makeId = function () {
   if (window.crypto && typeof window.crypto.randomUUID === 'function') return window.crypto.randomUUID();
   return 'price-' + Date.now() + '-' + Math.random().toString(36).slice(2, 10);
 };
-const showToast = function (message) {
+// action opcional: { label, run } muestra un botón (p. ej. Deshacer) y deja el aviso más tiempo.
+const showToast = function (message, action) {
   const element = $('toast');
   if (!element) return;
   element.textContent = message;
+  element.classList.toggle('has-action', !!action);
+  if (action) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'toast-action';
+    button.textContent = action.label;
+    button.addEventListener('click', function () { element.classList.remove('visible'); clearTimeout(toastTimer); action.run(); });
+    element.appendChild(button);
+  }
   element.classList.add('visible');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(function () { element.classList.remove('visible'); }, 2200);
+  toastTimer = setTimeout(function () { element.classList.remove('visible'); }, action ? 7000 : 2200);
 };
 const setSyncStatus = function (mode) {
   const element = $('syncStatus');
@@ -669,13 +679,19 @@ $('filterButtons').addEventListener('click', function (event) {
   });
   renderList();
 });
-$('clearDone').addEventListener('click', function () {
-  const now = Date.now();
-  state.items.forEach(function (item) {
-    if (item.checked) Object.assign(item, { checked: false, updatedAt: now });
-  });
-  touchState();
-  showToast('Comprados desmarcados');
+$('clearDone').addEventListener('click', async function () {
+  const done = state.items.filter(function (item) { return item.checked; });
+  if (!done.length) return;
+  const confirmed = await askConfirmation({ title: 'Desmarcar comprados', message: 'Se desmarcan ' + countLabel(done.length, 'producto', 'productos') + ' de la lista.', confirmText: 'Desmarcar' });
+  if (!confirmed) return;
+  const ids = done.map(function (item) { return item.id; });
+  const setChecked = function (value) {
+    const now = Date.now();
+    state.items.forEach(function (item) { if (ids.indexOf(item.id) !== -1) Object.assign(item, { checked: value, updatedAt: now }); });
+    touchState();
+  };
+  setChecked(false);
+  showToast(countLabel(done.length, 'producto desmarcado', 'productos desmarcados'), { label: 'Deshacer', run: function () { setChecked(true); showToast('Marcas recuperadas'); } });
 });
 $('listContainer').addEventListener('toggle', function (event) {
   const group = event.target.closest('details.postit-group');
@@ -1441,13 +1457,27 @@ const calculateRuleOfThree = function () {
 // entre el mousedown y el click, y el click se perdía.
 ['compareAName', 'compareAPrice', 'compareAQuantity', 'compareBName', 'compareBPrice', 'compareBQuantity'].forEach(function (id) { $(id).addEventListener('input', calculateRuleOfThree); });
 ['compareAUnit', 'compareBUnit'].forEach(function (id) { $(id).addEventListener('change', calculateRuleOfThree); });
-$('clearCalculator').addEventListener('click', function () {
+// Vaciar pide confirmación y se puede deshacer: un toque de más no borra la compra.
+$('clearCalculator').addEventListener('click', async function () {
   if (!state.calculatorLines.length) return;
+  const count = state.calculatorLines.length;
+  const confirmed = await askConfirmation({
+    title: 'Vaciar la compra',
+    message: 'Se quitan ' + countLabel(count, 'producto', 'productos') + ' (' + formatMoney(getCartTotal()) + '). Los precios guardados y los pedidos no se tocan.',
+    confirmText: 'Vaciar', danger: true
+  });
+  if (!confirmed) return;
+  const backup = state.calculatorLines.map(function (line) { return Object.assign({}, line); });
+  const restore = function () {
+    state.calculatorLines = backup;
+    stateLineChanged(); updateEquation(); renderCalculator();
+    showToast('Compra recuperada');
+  };
   state.calculatorLines = [];
   stateLineChanged();
   updateEquation();
   renderCalculator();
-  showToast('Compra vaciada');
+  showToast('Compra vaciada', { label: 'Deshacer', run: restore });
 });
 const currentDiscountForSaving = function () {
   const rows = getDiscountRows();
