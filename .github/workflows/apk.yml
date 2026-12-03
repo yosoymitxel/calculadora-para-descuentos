@@ -28,6 +28,9 @@ jobs:
           npm i @capacitor/cli@6.2.0 @capacitor/core@6.2.0 @capacitor/android@6.2.0
           npx cap init Compra py.yosoymitxel.compra --web-dir www
           npx cap add android
+          # Ícono propio (assets/ en la raíz del repo).
+          cp -r ../assets assets
+          npx @capacitor/assets@3 generate --android --iconBackgroundColor '#6b46e5' --splashBackgroundColor '#f1ecfa'
           # Cámara para el escáner de códigos de barras (el WebView de Capacitor pide el permiso al usarla).
           sed -i 's|<uses-permission android:name="android.permission.INTERNET" />|&\n    <uses-permission android:name="android.permission.CAMERA" />|' android/app/src/main/AndroidManifest.xml
           grep -q "permission.CAMERA" android/app/src/main/AndroidManifest.xml
