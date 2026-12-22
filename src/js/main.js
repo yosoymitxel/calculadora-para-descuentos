@@ -123,6 +123,71 @@ const escapeHTML = function (value) {
     return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char];
   });
 };
+// Listas largas: se escribe para filtrar en vez de abrir el selector nativo del celular (Awesomplete).
+// Sirve para <select> (sigue guardando el valor, oculto) y para <input list>. Las opciones se leen al abrir.
+const selectPickers = {};
+const syncPicker = function (id) { if (selectPickers[id]) selectPickers[id](); };
+const makePicker = function (id) {
+  if (!window.Awesomplete) return; // Sin la librería quedan los selectores nativos.
+  const field = $(id), isSelect = field.tagName === 'SELECT', source = isSelect ? field : field.list;
+  let input = field;
+  if (isSelect) {
+    input = document.createElement('input');
+    input.type = 'text';
+    input.id = id + 'Search';
+    input.className = field.className;
+    field.before(input);
+    field.hidden = true;
+  }
+  input.classList.add('picker-input');
+  const showCurrent = selectPickers[id] = function () {
+    const text = field.selectedOptions && field.selectedOptions[0] ? field.selectedOptions[0].text : '';
+    if (isSelect) { input.placeholder = text; if (document.activeElement !== input) input.value = text; }
+  };
+  const nameOf = function (suggestion) { return isSelect ? suggestion.label : suggestion.value; };
+  let picker = null;
+  // Antes que Awesomplete: Esc cierra la lista, no el diálogo ni la calculadora.
+  input.addEventListener('keydown', function (event) { if (event.key === 'Escape' && picker.opened) { event.preventDefault(); event.stopPropagation(); } });
+  picker = new window.Awesomplete(input, {
+    minChars: 0, maxItems: isSelect ? Infinity : 50, sort: false,
+    listLabel: 'Opciones', statusNoResults: 'Sin resultados', statusXResults: '{0} opciones',
+    filter: function (suggestion, typed) {
+      const name = normalize(nameOf(suggestion));
+      return normalize(typed).split(' ').every(function (word) { return name.includes(word); });
+    },
+    item: function (suggestion, typed, index) {
+      const row = document.createElement('li'), name = nameOf(suggestion);
+      row.id = this.ul.id + '_item_' + index;
+      row.setAttribute('role', 'option');
+      row.setAttribute('aria-selected', 'false');
+      row.textContent = name;
+      if (suggestion.label !== name) row.appendChild(document.createElement('small')).textContent = suggestion.label;
+      return row;
+    },
+    replace: function (suggestion) {
+      input.value = nameOf(suggestion);
+      if (isSelect) field.value = suggestion.value;
+    }
+  });
+  const open = function () {
+    picker.list = Array.from(source.options, function (option) { return { label: option.label, value: option.value }; });
+  };
+  input.addEventListener('focus', function () {
+    if (isSelect) input.value = '';
+    open();
+    // Deja lugar para la lista entre el campo y el teclado del celular.
+    if (window.matchMedia('(pointer: coarse)').matches) setTimeout(function () { input.scrollIntoView({ block: 'start', behavior: 'smooth' }); }, 250);
+  });
+  input.addEventListener('click', function () { if (!picker.opened) open(); });
+  input.addEventListener('blur', showCurrent);
+  input.addEventListener('awesomplete-selectcomplete', function (event) {
+    if (!isSelect) field.dispatchEvent(new Event('input', { bubbles: true }));
+    picker.close();
+    field.dispatchEvent(new Event('change', { bubbles: true }));
+    if (event.originalEvent && event.originalEvent.type === 'click') input.blur();
+  });
+  showCurrent();
+};
 const slug = function (value) {
   return normalize(value).replace(/\s+/g, '-').replace(/^-+|-+$/g, '');
 };
@@ -408,6 +473,7 @@ const renderItem = function (item, showGroup) {
     '<button class="icon-action item-crud-action" type="button" data-edit-item="' + escapeHTML(item.id) + '" aria-label="Editar ' + escapeHTML(item.name) + '" title="Editar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5 4 4M4 20l4-.8L19 8a2.1 2.1 0 0 0-3-3L5 16l-1 4z"></path></svg></button>' +
     '<button class="icon-action item-crud-action danger-action" type="button" data-delete-item="' + escapeHTML(item.id) + '" aria-label="Eliminar ' + escapeHTML(item.name) + '" title="Eliminar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6m4-6v6M6 7l1 14h10l1-14M9 7V4h6v3"></path></svg></button></div></article>';
 };
+['storeSelect', 'levelSelect', 'calcProductName', 'compareAName', 'compareBName', 'referenceStore', 'orderStore', 'orderStoreInput', 'orderCategory'].forEach(makePicker);
 let referenceStore = storage.get('compra.referenceStore', '') || '';
 let listLayout = storage.get('compra.layout', 'groups') === 'flat' ? 'flat' : 'groups';
 let listSort = storage.get('compra.sort', 'group') || 'group';
@@ -437,6 +503,7 @@ const renderReferenceStores = function () {
   if (referenceStore && stores.indexOf(referenceStore) === -1) stores.push(referenceStore);
   select.innerHTML = '<option value="">Último precio, cualquier local</option>' + stores.map(function (store) { return '<option value="' + escapeHTML(store) + '">' + escapeHTML(store) + '</option>'; }).join('');
   select.value = referenceStore;
+  syncPicker('referenceStore');
 };
 const renderList = function () {
   const container = $('listContainer'); if (!container) return;
@@ -1125,6 +1192,7 @@ const updateSummaryDiscount = function (rows) {
   $('finalAmount').textContent = formatMoney(final);
 };
 const renderDiscountTable = function () {
+  syncPicker('levelSelect');
   if (!$('totalTable')) return;
   const rows = getDiscountRows();
   const selected = $('levelSelect').value || 'all';
@@ -2109,6 +2177,7 @@ renderOrders = function () {
   const stores = Array.from(new Set(state.orders.map(function (order) { return order.store; }).filter(Boolean))).sort(function (a, b) { return a.localeCompare(b, 'es'); });
   $('orderStore').innerHTML = '<option value="">Todos</option>' + stores.map(function (store) { return '<option' + (store === storeFilter ? ' selected' : '') + '>' + escapeHTML(store) + '</option>'; }).join('');
   if (storeFilter && stores.indexOf(storeFilter) === -1) $('orderStore').value = '';
+  syncPicker('orderStore');
   const base = state.orders.filter(function (order) {
     if ($('orderStore').value && order.store !== $('orderStore').value) return false;
     return !query || normalize([order.store, order.number, order.category, order.items.map(function (item) { return item.name; }).join(' ')].join(' ')).includes(query);
