@@ -177,6 +177,7 @@ const makePicker = function (id) {
   input.addEventListener('focus', function () {
     if (isSelect) input.value = '';
     open();
+    if (!isSelect && input.value) picker.close(); // Ya tiene algo elegido: se abre al tocarlo o al escribir.
     // Deja lugar para la lista entre el campo y el teclado del celular.
     if (window.matchMedia('(pointer: coarse)').matches) setTimeout(function () { input.scrollIntoView({ block: 'start', behavior: 'smooth' }); }, 250);
   });
