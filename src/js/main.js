@@ -140,6 +140,8 @@ const makePicker = function (id) {
     field.hidden = true;
   }
   input.classList.add('picker-input');
+  // Si no, el lector de pantalla suma al nombre del campo el contador de opciones.
+  if (input.closest('label')) input.setAttribute('aria-label', input.closest('label').firstElementChild.textContent);
   const showCurrent = selectPickers[id] = function () {
     const text = field.selectedOptions && field.selectedOptions[0] ? field.selectedOptions[0].text : '';
     if (isSelect) { input.placeholder = text; if (document.activeElement !== input) input.value = text; }
