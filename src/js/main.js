@@ -1042,7 +1042,7 @@ const populateDiscountSelect = function (autoSuggest) {
 
   let html = '<option value="">Seleccioná un beneficio</option><option value="all">Comparar ofertas encontradas</option>';
   if (offers.length) {
-    html += '<optgroup label="' + (hasStore ? 'Coincidencias de PromoScraper PY' : 'Supermercados disponibles') + '">';
+    html += '<optgroup label="' + (hasStore ? 'Coincidencias de Hoy con Tarjeta' : 'Supermercados disponibles') + '">';
     const bankOrder = Array.from(new Set(offers.map(function (entry) { return promotionBankLabel(entry.promo); })));
     bankOrder.forEach(function (bank) {
       groups[bank].forEach(function (entry) {
@@ -1243,7 +1243,7 @@ const renderDiscountTable = function () {
       ? countLabel(offers.length, 'beneficio', 'beneficios') + ' encontrados. La primera opción prioriza supermercados; podés cambiar la tarjeta.'
       : 'No encontramos beneficios con porcentaje para «' + store + '». Probá otro término o usá el descuento manual.';
   } else {
-    $('promoDescription').textContent = 'Mostrando primero supermercados. Escribí un comercio para buscar en todo PromoScraper PY.';
+    $('promoDescription').textContent = 'Mostrando primero supermercados. Escribí un comercio para buscar en todo Hoy con Tarjeta.';
   }
   updateSummaryDiscount(rows);
 };
@@ -2029,7 +2029,7 @@ $('passForm').addEventListener('submit', async function (event) {
     if (!token) throw new Error('Sin sesión');
     await supabaseRequest('/auth/v1/user', { method: 'PUT', body: JSON.stringify({ password: $('newPassword').value }) }, token);
     $('newPassword').value = ''; $('newPassword2').value = ''; passRules();
-    passMsg('Contraseña cambiada. Usala también en el Panel.', 'ok');
+    passMsg('Contraseña cambiada. Usala también en Mbovypa.', 'ok');
     showToast('Contraseña cambiada');
   } catch (error) {
     const raw = String(error.message || error).toLowerCase();
@@ -2215,7 +2215,7 @@ renderOrders = function () {
     const items = order.items.length ? '<details class="order-items"><summary>' + countLabel(order.items.length, 'producto', 'productos') + '</summary><ul>' + order.items.map(function (item) {
       return '<li><span class="order-item-name">' + (item.qty !== 1 ? '<b>' + escapeHTML(String(item.qty)) + '×</b> ' : '') + escapeHTML(item.name) + '</span>' +
         (item.price ? '<span class="order-item-price">' + escapeHTML(formatMoney(item.price)) + '</span>' : '<span></span>') +
-        '<a class="order-compare" href="' + escapeHTML(panelSearchUrl(item.name)) + '" target="_blank" rel="noopener" title="Comparar precio hoy en el Panel" aria-label="Comparar precio de ' + escapeHTML(item.name) + '">Hoy ↗</a></li>';
+        '<a class="order-compare" href="' + escapeHTML(panelSearchUrl(item.name)) + '" target="_blank" rel="noopener" title="Comparar precio hoy en Mbovypa" aria-label="Comparar precio de ' + escapeHTML(item.name) + '">Hoy ↗</a></li>';
     }).join('') + '</ul></details>' : '';
     return '<article class="order-card' + (isCancelled(order) ? ' is-cancelled' : '') + '" data-order-id="' + escapeHTML(order.id) + '">' +
       '<div class="order-top"><strong class="order-store">' + escapeHTML(order.store || 'Sin local') + '</strong><span class="order-total">' + escapeHTML(formatMoney(order.total)) + '</span></div>' +
